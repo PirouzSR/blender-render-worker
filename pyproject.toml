@@ -1,0 +1,22 @@
+[tool.ruff]
+line-length = 120
+target-version = "py313"
+src = ["worker", "scenes"]
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "B", "UP", "SIM", "RUF", "S", "PT", "BLE"]
+ignore = [
+    "E501",                       # the formatter wraps what can be wrapped
+    "RUF001", "RUF002", "RUF003", # real typographic characters are wanted
+    "BLE001", "S603",             # broad excepts and subprocesses are deliberate and commented where they occur
+]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/**" = ["S"]
+"scenes/render.py" = ["E402"]
+"tests/blender/**" = ["S", "E402", "PT017"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["worker", "scenes"]
+addopts = "-q"

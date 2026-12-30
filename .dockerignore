@@ -1,0 +1,9 @@
+# Only what the image needs; everything else, above all .env files, never reaches the builder.
+*
+!scenes
+!worker/app
+!worker/egl
+!worker/requirements.txt
+!LICENSE
+!THIRD_PARTY_NOTICES.md
+**/__pycache__

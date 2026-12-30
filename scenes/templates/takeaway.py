@@ -1,0 +1,53 @@
+"""A headline, one to four numbered points that arrive one after the other, and a caveat."""
+
+from __future__ import annotations
+
+from typing import Any
+
+from lib import style
+from lib.stage import Segment, Stage
+
+from . import common
+
+FIRST_ROW, ROW_STEP = 530, 100
+CHIP_R = 34
+TEXT_X = style.SAFE_LEFT + 2 * CHIP_R + 28
+
+
+def build(stage: Stage, segment: Segment, params: dict[str, Any]) -> None:
+    common.headline(stage, segment, params["headline"])
+    fade_out = common.fades(stage, segment)["fade_out"]
+    points, caveat = params["points"], params["caveat"]
+
+    def arrival(share: float) -> dict[str, Any]:
+        first = segment.first + round(share * segment.frames)
+        return {"first": first, "last": segment.last, "fade_out": fade_out}
+
+    for i, point in enumerate(points):
+        y, timing = FIRST_ROW + i * ROW_STEP, arrival(0.06 + 0.10 * i)
+        name, chip_x = f"{segment.first}_{i + 1}", style.SAFE_LEFT + CHIP_R
+        stage.ring(
+            f"CHIP_{name}", radius=CHIP_R, thickness=CHIP_R, x=chip_x, y=y, depth=0.0, color=style.WAVE_A, **timing
+        )
+        stage.text(
+            f"TXT_chip_{name}", str(i + 1), size=46, bold=True, align="CENTER", x=chip_x, y=y + 17,
+            color=style.BACKGROUND, **timing,
+        )  # fmt: skip
+        stage.text(
+            f"TXT_point_{name}", point, size=64, x=TEXT_X, y=y + 23, color=style.TEXT,
+            max_width=style.SAFE_RIGHT_LOWER - TEXT_X, **timing,
+        )  # fmt: skip
+
+    if caveat:
+        y, timing = FIRST_ROW + len(points) * ROW_STEP + 26, arrival(0.12 + 0.10 * len(points))
+        indent = 34
+        stage.text(
+            f"TXT_caveat_{segment.first}", caveat, size=54, x=style.SAFE_LEFT + indent, y=y, color=style.ACCENT,
+            max_width=style.SAFE_RIGHT_LOWER - style.SAFE_LEFT - indent, max_lines=3, **timing,
+        )  # fmt: skip
+        text = stage.items[-1]
+        height = (text.obj.data.body.count("\n") + 1) * style.LINE_HEIGHT_EM * text.em_px
+        stage.rectangle(
+            f"BAR_{segment.first}", width=8, height=height, x=style.SAFE_LEFT + 4,
+            y=y - 0.85 * text.em_px + height / 2, depth=0.0, color=style.ACCENT, **timing,
+        )  # fmt: skip

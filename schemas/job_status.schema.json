@@ -1,0 +1,299 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$defs": {
+    "Artifact": {
+      "additionalProperties": false,
+      "properties": {
+        "kind": {
+          "enum": [
+            "video",
+            "thumbnail",
+            "captions",
+            "qc_report",
+            "layout_report",
+            "blend",
+            "brief",
+            "log"
+          ],
+          "title": "Kind",
+          "type": "string"
+        },
+        "path": {
+          "description": "Relative to the workspace",
+          "title": "Path",
+          "type": "string"
+        },
+        "size_bytes": {
+          "title": "Size Bytes",
+          "type": "integer"
+        },
+        "sha256": {
+          "title": "Sha256",
+          "type": "string"
+        },
+        "media_type": {
+          "title": "Media Type",
+          "type": "string"
+        }
+      },
+      "required": [
+        "kind",
+        "path",
+        "size_bytes",
+        "sha256",
+        "media_type"
+      ],
+      "title": "Artifact",
+      "type": "object"
+    },
+    "ErrorInfo": {
+      "additionalProperties": false,
+      "properties": {
+        "code": {
+          "title": "Code",
+          "type": "string"
+        },
+        "message": {
+          "title": "Message",
+          "type": "string"
+        },
+        "log": {
+          "description": "Path of the job log, relative to the workspace",
+          "title": "Log",
+          "type": "string"
+        }
+      },
+      "required": [
+        "code",
+        "message",
+        "log"
+      ],
+      "title": "ErrorInfo",
+      "type": "object"
+    },
+    "JobStatus": {
+      "enum": [
+        "queued",
+        "validating",
+        "rendering",
+        "encoding",
+        "qc",
+        "succeeded",
+        "failed",
+        "cancelled"
+      ],
+      "title": "JobStatus",
+      "type": "string"
+    },
+    "Progress": {
+      "additionalProperties": false,
+      "properties": {
+        "frames_done": {
+          "default": 0,
+          "title": "Frames Done",
+          "type": "integer"
+        },
+        "frames_total": {
+          "default": 0,
+          "title": "Frames Total",
+          "type": "integer"
+        },
+        "percent": {
+          "default": 0.0,
+          "description": "Share of frames rendered, not of time",
+          "maximum": 100,
+          "minimum": 0,
+          "title": "Percent",
+          "type": "number"
+        }
+      },
+      "title": "Progress",
+      "type": "object"
+    },
+    "RenderInfo": {
+      "additionalProperties": false,
+      "properties": {
+        "engine": {
+          "title": "Engine",
+          "type": "string"
+        },
+        "device": {
+          "enum": [
+            "gpu",
+            "cpu"
+          ],
+          "title": "Device",
+          "type": "string"
+        },
+        "renderer": {
+          "title": "Renderer",
+          "type": "string"
+        },
+        "blender_version": {
+          "title": "Blender Version",
+          "type": "string"
+        },
+        "frames_dir": {
+          "title": "Frames Dir",
+          "type": "string"
+        },
+        "seconds": {
+          "title": "Seconds",
+          "type": "number"
+        },
+        "seconds_per_frame": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Null when every frame came from an earlier run",
+          "title": "Seconds Per Frame"
+        }
+      },
+      "required": [
+        "engine",
+        "device",
+        "renderer",
+        "blender_version",
+        "frames_dir",
+        "seconds",
+        "seconds_per_frame"
+      ],
+      "title": "RenderInfo",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "description": "`manifest.json` in the job folder and the answer of `GET /v1/jobs/{job_id}`.",
+  "properties": {
+    "schema_version": {
+      "const": 1,
+      "default": 1,
+      "title": "Schema Version",
+      "type": "integer"
+    },
+    "job_id": {
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9_-]{2,79}$",
+      "title": "Job Id",
+      "type": "string"
+    },
+    "status": {
+      "$ref": "#/$defs/JobStatus"
+    },
+    "brief_sha256": {
+      "title": "Brief Sha256",
+      "type": "string"
+    },
+    "worker_version": {
+      "title": "Worker Version",
+      "type": "string"
+    },
+    "created_at": {
+      "format": "date-time",
+      "title": "Created At",
+      "type": "string"
+    },
+    "updated_at": {
+      "format": "date-time",
+      "title": "Updated At",
+      "type": "string"
+    },
+    "started_at": {
+      "anyOf": [
+        {
+          "format": "date-time",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Started At"
+    },
+    "finished_at": {
+      "anyOf": [
+        {
+          "format": "date-time",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Finished At"
+    },
+    "progress": {
+      "$ref": "#/$defs/Progress"
+    },
+    "interruptions": {
+      "default": 0,
+      "description": "How often the worker died in the middle of this job",
+      "title": "Interruptions",
+      "type": "integer"
+    },
+    "warnings": {
+      "items": {
+        "type": "string"
+      },
+      "title": "Warnings",
+      "type": "array"
+    },
+    "error": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/ErrorInfo"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
+    },
+    "render": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/RenderInfo"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
+    },
+    "qc_passed": {
+      "anyOf": [
+        {
+          "type": "boolean"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Qc Passed"
+    },
+    "artifacts": {
+      "items": {
+        "$ref": "#/$defs/Artifact"
+      },
+      "title": "Artifacts",
+      "type": "array"
+    }
+  },
+  "required": [
+    "job_id",
+    "status",
+    "brief_sha256",
+    "worker_version",
+    "created_at",
+    "updated_at"
+  ],
+  "title": "JobManifest",
+  "type": "object"
+}

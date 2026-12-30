@@ -1,0 +1,79 @@
+{
+  "job_id": "interference-001",
+  "topic": "Destructive interference",
+  "audience": "Curious viewers without a physics background",
+  "learning_objective": "Two waves cancel only with equal frequency, equal amplitude and opposite phase, and only near the place where that holds.",
+  "duration_seconds": 28,
+  "aspect_ratio": "9:16",
+  "resolution": [
+    1080,
+    1920
+  ],
+  "fps": 30,
+  "script": "Two waves can cancel each other. Shift one by half a cycle, and every crest meets a trough. In a room that works only near one spot.",
+  "scenes": [
+    {
+      "template": "wave_pair",
+      "duration_seconds": 12,
+      "narration": "These two waves are identical. Now slide one of them. Half a cycle later, every crest faces a trough.",
+      "params": {
+        "headline": "Can two waves make nothing?"
+      }
+    },
+    {
+      "template": "resultant_wave",
+      "duration_seconds": 10,
+      "narration": "In step, they add up to double height. As one shifts, the sum shrinks, until it is flat.",
+      "params": {
+        "headline": "Now add them together"
+      }
+    },
+    {
+      "template": "takeaway",
+      "duration_seconds": 6,
+      "narration": "Noise cancelling uses this. In a room, it works only near one spot.",
+      "params": {
+        "headline": "Cancellation needs",
+        "points": [
+          "Same frequency",
+          "Equal amplitude",
+          "Opposite phase"
+        ],
+        "caveat": "And only near one spot: about 34 cm wide at 100 Hz in a room."
+      }
+    }
+  ],
+  "sources": [
+    "https://openstax.org/books/university-physics-volume-1/pages/16-5-interference-of-waves",
+    "https://pmc.ncbi.nlm.nih.gov/articles/PMC5876390/"
+  ],
+  "approval": {
+    "state": "approved",
+    "approved_by": "example file, not a real approval"
+  },
+  "claims": [
+    {
+      "claim": "Two equal sine waves that differ only by the phase phi add up to a sine wave of amplitude 2A|cos(phi/2)|: double height in phase, zero at 180 degrees.",
+      "sources": [
+        "https://openstax.org/books/university-physics-volume-1/pages/16-5-interference-of-waves"
+      ]
+    },
+    {
+      "claim": "For unequal amplitudes the sum has the amplitude sqrt(A1^2 + A2^2 + 2 A1 A2 cos phi) and vanishes only when both amplitudes are equal and phi is 180 degrees.",
+      "sources": [
+        "https://scipp.ucsc.edu/~haber/ph5B/addsine.pdf"
+      ]
+    },
+    {
+      "claim": "In a diffuse sound field, the zone with at least 10 dB reduction around one cancelled point has a diameter of about a tenth of a wavelength. At 100 Hz and 343 m/s that is about 34 cm.",
+      "sources": [
+        "https://pmc.ncbi.nlm.nih.gov/articles/PMC5876390/"
+      ]
+    }
+  ],
+  "acceptance_criteria": [
+    "Captions and labels are readable on a phone.",
+    "The sum is flat at a phase shift of 180 degrees.",
+    "The film says that cancellation is limited in space."
+  ]
+}

@@ -1,0 +1,125 @@
+name: ci
+
+on:
+  push:
+    branches: [main]
+    tags: ["v[0-9]+.[0-9]+.[0-9]+"]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  checks:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    container:
+      image: python:3.13-slim-trixie@sha256:8ecf205d1da0963036b80808e1d91b2a92c6eb305ecf9e663b5b4934e33d0f1f
+      options: --init
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - name: The tag matches the version of the worker
+        if: startsWith(github.ref, 'refs/tags/v')
+        run: grep -qx "__version__ = \"${GITHUB_REF_NAME#v}\"" worker/app/__init__.py
+      - run: apt-get update && apt-get install -y --no-install-recommends ffmpeg fonts-inter
+      - run: pip install --no-cache-dir --require-hashes -r worker/requirements-dev.txt
+      - run: ruff check . && ruff format --check .
+      - run: python scripts/validate_assets.py
+      - run: pytest -n auto
+
+  image:
+    needs: checks
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    permissions:
+      contents: read
+      packages: write
+    env:
+      LOCAL: blender-render-worker:ci
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+      - uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          file: worker/Dockerfile
+          platforms: linux/amd64
+          load: true
+          tags: ${{ env.LOCAL }}
+          labels: |
+            org.opencontainers.image.revision=${{ github.sha }}
+            org.opencontainers.image.version=${{ github.ref_name }}
+
+      - name: The TrueNAS custom app is valid Compose, with and without a GPU
+        run: |
+          docker compose -f truenas/custom-app.yaml config --quiet
+          sed 's/^        # \(reservations:\)/        \1/; s/^        # \(  .*\)/        \1/' truenas/custom-app.yaml |
+            docker compose -f - config | grep -q 'driver: nvidia'
+
+      - name: The TrueNAS catalog app passes the checks of the catalog
+        run: |
+          version="$(sed -n 's/^__version__ = "\(.*\)"$/\1/p' worker/app/__init__.py)"
+          docker tag "$LOCAL" "ghcr.io/pirouzsr/blender-render-worker:$version"
+          python3 -m venv "$RUNNER_TEMP/venv" && "$RUNNER_TEMP/venv/bin/pip" install --quiet PyYAML==6.0.5
+          PATH="$RUNNER_TEMP/venv/bin:$PATH" scripts/check_catalog_app.sh
+          git diff --exit-code -- truenas
+
+      - name: Scene code in the real Blender
+        run: >
+          docker run --rm --tmpfs /tmp -v "$PWD:/repo:ro" "$LOCAL"
+          blender --background --factory-startup --python-exit-code 3 --python /repo/tests/blender/check_scenes.py
+
+      - name: A film through the real worker
+        run: |
+          WORKER_API_TOKEN="$(openssl rand -hex 32)"
+          export WORKER_API_TOKEN
+          echo "::add-mask::$WORKER_API_TOKEN"
+          mkdir workspace && chmod 777 workspace
+          docker run -d --name worker --read-only --tmpfs /tmp --cap-drop ALL --security-opt no-new-privileges:true \
+            -p 127.0.0.1:8000:8000 -e WORKER_API_TOKEN -v "$PWD/workspace:/workspace" "$LOCAL"
+          for _ in $(seq 60); do
+            [ "$(docker inspect -f '{{.State.Health.Status}}' worker)" = healthy ] && break; sleep 2
+          done
+          [ "$(docker inspect -f '{{.State.Health.Status}}' worker)" = healthy ]
+          python3 scripts/smoke_test.py http://127.0.0.1:8000
+
+      - name: Log of the worker
+        if: failure()
+        run: docker logs worker; tail -n 100 workspace/jobs/*/worker.log
+
+      # Only a version tag publishes, and only the image that was just tested. TrueNAS looks for updates with a request
+      # that accepts no plain OCI manifest, therefore the public tags point to an index around it.
+      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        if: startsWith(github.ref, 'refs/tags/v')
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Publish
+        if: startsWith(github.ref, 'refs/tags/v')
+        run: scripts/publish_image.sh "$LOCAL" "ghcr.io/${GITHUB_REPOSITORY,,}" "${GITHUB_REF_NAME#v}"
+
+  release:
+    needs: image
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - name: Release with the text from the changelog
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          version="${GITHUB_REF_NAME#v}"
+          awk -v head="## $version" 'index($0, "## ") == 1 { on = (index($0 " ", head " ") == 1); next } on' CHANGELOG.md > notes.md
+          grep -q . notes.md
+          gh release create "$GITHUB_REF_NAME" --verify-tag --title "$version" --notes-file notes.md

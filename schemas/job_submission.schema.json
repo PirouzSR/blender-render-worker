@@ -1,0 +1,48 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$defs": {
+    "JobStatus": {
+      "enum": [
+        "queued",
+        "validating",
+        "rendering",
+        "encoding",
+        "qc",
+        "succeeded",
+        "failed",
+        "cancelled"
+      ],
+      "title": "JobStatus",
+      "type": "string"
+    }
+  },
+  "additionalProperties": false,
+  "description": "Answer of `POST /v1/jobs`.",
+  "properties": {
+    "job_id": {
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9_-]{2,79}$",
+      "title": "Job Id",
+      "type": "string"
+    },
+    "status": {
+      "$ref": "#/$defs/JobStatus"
+    },
+    "duplicate": {
+      "description": "True when this exact brief was already known; nothing was started",
+      "title": "Duplicate",
+      "type": "boolean"
+    },
+    "status_url": {
+      "title": "Status Url",
+      "type": "string"
+    }
+  },
+  "required": [
+    "job_id",
+    "status",
+    "duplicate",
+    "status_url"
+  ],
+  "title": "JobSubmission",
+  "type": "object"
+}

@@ -1,0 +1,138 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$defs": {
+    "GpuHealth": {
+      "additionalProperties": false,
+      "properties": {
+        "state": {
+          "enum": [
+            "pending",
+            "available",
+            "unavailable",
+            "disabled"
+          ],
+          "title": "State",
+          "type": "string"
+        },
+        "renderer": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Renderer"
+        },
+        "detail": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Detail"
+        }
+      },
+      "required": [
+        "state"
+      ],
+      "title": "GpuHealth",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "description": "Answer of `GET /health`. `error` comes with HTTP 503.",
+  "properties": {
+    "status": {
+      "enum": [
+        "ok",
+        "degraded",
+        "error"
+      ],
+      "title": "Status",
+      "type": "string"
+    },
+    "problems": {
+      "items": {
+        "type": "string"
+      },
+      "title": "Problems",
+      "type": "array"
+    },
+    "worker_version": {
+      "title": "Worker Version",
+      "type": "string"
+    },
+    "blender_version": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Blender Version"
+    },
+    "ffmpeg_version": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Ffmpeg Version"
+    },
+    "workspace_writable": {
+      "title": "Workspace Writable",
+      "type": "boolean"
+    },
+    "free_disk_gb": {
+      "anyOf": [
+        {
+          "type": "number"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Free Disk Gb"
+    },
+    "gpu": {
+      "$ref": "#/$defs/GpuHealth"
+    },
+    "queued_jobs": {
+      "title": "Queued Jobs",
+      "type": "integer"
+    },
+    "active_jobs": {
+      "items": {
+        "type": "string"
+      },
+      "title": "Active Jobs",
+      "type": "array"
+    }
+  },
+  "required": [
+    "status",
+    "problems",
+    "worker_version",
+    "blender_version",
+    "ffmpeg_version",
+    "workspace_writable",
+    "free_disk_gb",
+    "gpu",
+    "queued_jobs",
+    "active_jobs"
+  ],
+  "title": "Health",
+  "type": "object"
+}

@@ -1,0 +1,24 @@
+# secrets
+.env
+.env.*
+!.env.example
+*.local.yaml
+*.pem
+*.key
+
+# renders and media
+/workspace/
+/renders/
+*.blend
+*.blend1
+*.mp4
+*.mov
+*.exr
+
+# tools
+/.cache/
+__pycache__/
+.venv/
+.pytest_cache/
+.ruff_cache/
+.DS_Store

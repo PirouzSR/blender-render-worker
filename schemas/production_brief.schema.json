@@ -1,0 +1,619 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$defs": {
+    "Approval": {
+      "additionalProperties": false,
+      "properties": {
+        "state": {
+          "enum": [
+            "pending",
+            "approved",
+            "rejected"
+          ],
+          "title": "State",
+          "type": "string"
+        },
+        "approved_by": {
+          "anyOf": [
+            {
+              "maxLength": 120,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Approved By"
+        },
+        "approved_at": {
+          "anyOf": [
+            {
+              "format": "date-time",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Approved At"
+        }
+      },
+      "required": [
+        "state"
+      ],
+      "title": "Approval",
+      "type": "object"
+    },
+    "AssetRequirement": {
+      "additionalProperties": false,
+      "properties": {
+        "name": {
+          "maxLength": 200,
+          "minLength": 1,
+          "title": "Name",
+          "type": "string"
+        },
+        "license": {
+          "maxLength": 200,
+          "minLength": 1,
+          "title": "License",
+          "type": "string"
+        },
+        "source_url": {
+          "anyOf": [
+            {
+              "format": "uri",
+              "maxLength": 2083,
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Source Url"
+        }
+      },
+      "required": [
+        "name",
+        "license"
+      ],
+      "title": "AssetRequirement",
+      "type": "object"
+    },
+    "Claim": {
+      "additionalProperties": false,
+      "properties": {
+        "claim": {
+          "maxLength": 2000,
+          "minLength": 1,
+          "title": "Claim",
+          "type": "string"
+        },
+        "sources": {
+          "items": {
+            "format": "uri",
+            "maxLength": 2083,
+            "minLength": 1,
+            "type": "string"
+          },
+          "maxItems": 10,
+          "minItems": 1,
+          "title": "Sources",
+          "type": "array"
+        }
+      },
+      "required": [
+        "claim",
+        "sources"
+      ],
+      "title": "Claim",
+      "type": "object"
+    },
+    "ResultantWaveParams": {
+      "additionalProperties": false,
+      "properties": {
+        "headline": {
+          "default": "Now add them together",
+          "maxLength": 40,
+          "minLength": 1,
+          "title": "Headline",
+          "type": "string"
+        },
+        "amplitude_a": {
+          "default": 1.0,
+          "description": "Relative to the largest drawable wave",
+          "maximum": 1.0,
+          "minimum": 0.1,
+          "title": "Amplitude A",
+          "type": "number"
+        },
+        "amplitude_b": {
+          "default": 1.0,
+          "maximum": 1.0,
+          "minimum": 0.1,
+          "title": "Amplitude B",
+          "type": "number"
+        },
+        "cycles_visible": {
+          "default": 2.0,
+          "description": "Wavelengths across the picture",
+          "maximum": 4.0,
+          "minimum": 1.0,
+          "title": "Cycles Visible",
+          "type": "number"
+        },
+        "cycles_per_second": {
+          "default": 0.4,
+          "description": "How fast the waves travel on screen",
+          "maximum": 1.0,
+          "minimum": 0.0,
+          "title": "Cycles Per Second",
+          "type": "number"
+        },
+        "phase_start_deg": {
+          "default": 0.0,
+          "maximum": 360.0,
+          "minimum": -360.0,
+          "title": "Phase Start Deg",
+          "type": "number"
+        },
+        "phase_end_deg": {
+          "default": 180.0,
+          "maximum": 360.0,
+          "minimum": -360.0,
+          "title": "Phase End Deg",
+          "type": "number"
+        }
+      },
+      "title": "ResultantWaveParams",
+      "type": "object"
+    },
+    "ResultantWaveScene": {
+      "additionalProperties": false,
+      "properties": {
+        "duration_seconds": {
+          "maximum": 90,
+          "minimum": 1.0,
+          "title": "Duration Seconds",
+          "type": "number"
+        },
+        "narration": {
+          "anyOf": [
+            {
+              "maxLength": 2000,
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Caption text for exactly this scene",
+          "title": "Narration"
+        },
+        "template": {
+          "const": "resultant_wave",
+          "title": "Template",
+          "type": "string"
+        },
+        "params": {
+          "$ref": "#/$defs/ResultantWaveParams"
+        }
+      },
+      "required": [
+        "duration_seconds",
+        "template"
+      ],
+      "title": "ResultantWaveScene",
+      "type": "object"
+    },
+    "TakeawayParams": {
+      "additionalProperties": false,
+      "properties": {
+        "headline": {
+          "default": "Cancellation needs",
+          "maxLength": 40,
+          "minLength": 1,
+          "title": "Headline",
+          "type": "string"
+        },
+        "points": {
+          "default": [
+            "Same frequency",
+            "Equal amplitude",
+            "Opposite phase"
+          ],
+          "items": {
+            "maxLength": 24,
+            "minLength": 1,
+            "type": "string"
+          },
+          "maxItems": 4,
+          "minItems": 1,
+          "title": "Points",
+          "type": "array"
+        },
+        "caveat": {
+          "anyOf": [
+            {
+              "maxLength": 72,
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": "And only near one spot. In a room, that quiet zone is small.",
+          "title": "Caveat"
+        }
+      },
+      "title": "TakeawayParams",
+      "type": "object"
+    },
+    "TakeawayScene": {
+      "additionalProperties": false,
+      "properties": {
+        "duration_seconds": {
+          "maximum": 90,
+          "minimum": 1.0,
+          "title": "Duration Seconds",
+          "type": "number"
+        },
+        "narration": {
+          "anyOf": [
+            {
+              "maxLength": 2000,
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Caption text for exactly this scene",
+          "title": "Narration"
+        },
+        "template": {
+          "const": "takeaway",
+          "title": "Template",
+          "type": "string"
+        },
+        "params": {
+          "$ref": "#/$defs/TakeawayParams"
+        }
+      },
+      "required": [
+        "duration_seconds",
+        "template"
+      ],
+      "title": "TakeawayScene",
+      "type": "object"
+    },
+    "WavePairParams": {
+      "additionalProperties": false,
+      "properties": {
+        "headline": {
+          "default": "Two waves, one phase shift",
+          "maxLength": 40,
+          "minLength": 1,
+          "title": "Headline",
+          "type": "string"
+        },
+        "amplitude_a": {
+          "default": 1.0,
+          "description": "Relative to the largest drawable wave",
+          "maximum": 1.0,
+          "minimum": 0.1,
+          "title": "Amplitude A",
+          "type": "number"
+        },
+        "amplitude_b": {
+          "default": 1.0,
+          "maximum": 1.0,
+          "minimum": 0.1,
+          "title": "Amplitude B",
+          "type": "number"
+        },
+        "cycles_visible": {
+          "default": 2.0,
+          "description": "Wavelengths across the picture",
+          "maximum": 4.0,
+          "minimum": 1.0,
+          "title": "Cycles Visible",
+          "type": "number"
+        },
+        "cycles_per_second": {
+          "default": 0.4,
+          "description": "How fast the waves travel on screen",
+          "maximum": 1.0,
+          "minimum": 0.0,
+          "title": "Cycles Per Second",
+          "type": "number"
+        },
+        "phase_start_deg": {
+          "default": 0.0,
+          "maximum": 360.0,
+          "minimum": -360.0,
+          "title": "Phase Start Deg",
+          "type": "number"
+        },
+        "phase_end_deg": {
+          "default": 180.0,
+          "maximum": 360.0,
+          "minimum": -360.0,
+          "title": "Phase End Deg",
+          "type": "number"
+        }
+      },
+      "title": "WavePairParams",
+      "type": "object"
+    },
+    "WavePairScene": {
+      "additionalProperties": false,
+      "properties": {
+        "duration_seconds": {
+          "maximum": 90,
+          "minimum": 1.0,
+          "title": "Duration Seconds",
+          "type": "number"
+        },
+        "narration": {
+          "anyOf": [
+            {
+              "maxLength": 2000,
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Caption text for exactly this scene",
+          "title": "Narration"
+        },
+        "template": {
+          "const": "wave_pair",
+          "title": "Template",
+          "type": "string"
+        },
+        "params": {
+          "$ref": "#/$defs/WavePairParams"
+        }
+      },
+      "required": [
+        "duration_seconds",
+        "template"
+      ],
+      "title": "WavePairScene",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "description": "What a client submits. Fields that only document the video are stored with the job, not rendered.",
+  "properties": {
+    "job_id": {
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9_-]{2,79}$",
+      "title": "Job Id",
+      "type": "string"
+    },
+    "topic": {
+      "maxLength": 200,
+      "minLength": 3,
+      "title": "Topic",
+      "type": "string"
+    },
+    "duration_seconds": {
+      "description": "Exactly the sum of the scenes",
+      "maximum": 90,
+      "minimum": 5,
+      "title": "Duration Seconds",
+      "type": "number"
+    },
+    "aspect_ratio": {
+      "const": "9:16",
+      "default": "9:16",
+      "title": "Aspect Ratio",
+      "type": "string"
+    },
+    "resolution": {
+      "default": [
+        1080,
+        1920
+      ],
+      "enum": [
+        [
+          1080,
+          1920
+        ],
+        [
+          720,
+          1280
+        ],
+        [
+          540,
+          960
+        ],
+        [
+          270,
+          480
+        ]
+      ],
+      "maxItems": 2,
+      "minItems": 2,
+      "prefixItems": [
+        {
+          "type": "integer"
+        },
+        {
+          "type": "integer"
+        }
+      ],
+      "title": "Resolution",
+      "type": "array"
+    },
+    "fps": {
+      "default": 30,
+      "enum": [
+        24,
+        25,
+        30,
+        50,
+        60
+      ],
+      "title": "Fps",
+      "type": "integer"
+    },
+    "script": {
+      "maxLength": 12000,
+      "minLength": 10,
+      "title": "Script",
+      "type": "string"
+    },
+    "scenes": {
+      "items": {
+        "discriminator": {
+          "mapping": {
+            "resultant_wave": "#/$defs/ResultantWaveScene",
+            "takeaway": "#/$defs/TakeawayScene",
+            "wave_pair": "#/$defs/WavePairScene"
+          },
+          "propertyName": "template"
+        },
+        "oneOf": [
+          {
+            "$ref": "#/$defs/WavePairScene"
+          },
+          {
+            "$ref": "#/$defs/ResultantWaveScene"
+          },
+          {
+            "$ref": "#/$defs/TakeawayScene"
+          }
+        ]
+      },
+      "maxItems": 12,
+      "minItems": 1,
+      "title": "Scenes",
+      "type": "array"
+    },
+    "burn_captions": {
+      "default": true,
+      "title": "Burn Captions",
+      "type": "boolean"
+    },
+    "seed": {
+      "default": 0,
+      "maximum": 2147483647,
+      "minimum": 0,
+      "title": "Seed",
+      "type": "integer"
+    },
+    "approval": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/Approval"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
+    },
+    "audience": {
+      "anyOf": [
+        {
+          "maxLength": 2000,
+          "minLength": 1,
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Audience"
+    },
+    "learning_objective": {
+      "anyOf": [
+        {
+          "maxLength": 2000,
+          "minLength": 1,
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Learning Objective"
+    },
+    "visual_direction": {
+      "anyOf": [
+        {
+          "maxLength": 2000,
+          "minLength": 1,
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Visual Direction"
+    },
+    "sources": {
+      "items": {
+        "format": "uri",
+        "maxLength": 2083,
+        "minLength": 1,
+        "type": "string"
+      },
+      "maxItems": 30,
+      "title": "Sources",
+      "type": "array"
+    },
+    "claims": {
+      "items": {
+        "$ref": "#/$defs/Claim"
+      },
+      "maxItems": 30,
+      "title": "Claims",
+      "type": "array"
+    },
+    "assets": {
+      "items": {
+        "$ref": "#/$defs/AssetRequirement"
+      },
+      "maxItems": 30,
+      "title": "Assets",
+      "type": "array"
+    },
+    "acceptance_criteria": {
+      "items": {
+        "maxLength": 2000,
+        "minLength": 1,
+        "type": "string"
+      },
+      "maxItems": 30,
+      "title": "Acceptance Criteria",
+      "type": "array"
+    }
+  },
+  "required": [
+    "job_id",
+    "topic",
+    "duration_seconds",
+    "script",
+    "scenes"
+  ],
+  "title": "ProductionBrief",
+  "type": "object"
+}

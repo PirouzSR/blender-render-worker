@@ -1,0 +1,49 @@
+# Render worker as a TrueNAS custom app: Apps > Discover Apps > (three dots) > Install via YAML.
+# Read docs/TRUENAS.md first: the dataset has to exist, and TrueNAS deletes an app whose first start fails,
+# together with the YAML you pasted.
+#
+# Work on a copy named custom-app.local.yaml, which git ignores. Change the token, the path of your dataset and, if
+# needed, the port. Keep all quotes: TrueNAS rewrites this file, and unquoted ports or on/off values change their
+# meaning on the way.
+services:
+  render-worker:
+    # "latest" is what lets TrueNAS notice new releases. "0.1.0" instead stays on that version.
+    image: "ghcr.io/pirouzsr/blender-render-worker:latest"
+    restart: "unless-stopped"
+    user: "568:568"  # the user "apps" of TrueNAS
+    group_add: ["44", "107"]  # video and render on TrueNAS
+    ports:
+      - "8000:8000"  # your own network only; never through a tunnel or a port forwarding of the router
+    environment:
+      WORKER_API_TOKEN: "REPLACE_WITH_OUTPUT_OF_openssl_rand_-hex_32"  # the worker refuses to start with this text
+      RENDER_DEVICE: "auto"  # auto = GPU, else CPU; gpu = never CPU; cpu = never GPU
+      REQUIRE_APPROVAL: "true"
+      TZ: "Etc/UTC"
+    volumes:
+      - type: "bind"
+        source: "/mnt/tank/render-worker"
+        target: "/workspace"
+        bind:
+          create_host_path: false  # a typing mistake must fail, not fill the system disk
+    tmpfs:
+      - "/tmp:size=1g,mode=1777"
+    stop_grace_period: "45s"
+    cap_drop: ["ALL"]
+    security_opt: ["no-new-privileges:true"]
+    logging:
+      driver: "json-file"
+      options: { max-size: "10m", max-file: "3" }
+    deploy:
+      resources:
+        limits:
+          cpus: "3"
+          memory: "6g"
+          pids: 512
+        # For an NVIDIA card remove the "# " of the next five lines. First install the driver under
+        # Apps > Configuration > Settings > Install NVIDIA Drivers (27.0: Enable NVIDIA GPU Support), or the app
+        # does not start.
+        # reservations:
+        #   devices:
+        #     - driver: "nvidia"
+        #       count: 1
+        #       capabilities: ["gpu"]

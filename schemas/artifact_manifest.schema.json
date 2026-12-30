@@ -1,0 +1,90 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$defs": {
+    "Artifact": {
+      "additionalProperties": false,
+      "properties": {
+        "kind": {
+          "enum": [
+            "video",
+            "thumbnail",
+            "captions",
+            "qc_report",
+            "layout_report",
+            "blend",
+            "brief",
+            "log"
+          ],
+          "title": "Kind",
+          "type": "string"
+        },
+        "path": {
+          "description": "Relative to the workspace",
+          "title": "Path",
+          "type": "string"
+        },
+        "size_bytes": {
+          "title": "Size Bytes",
+          "type": "integer"
+        },
+        "sha256": {
+          "title": "Sha256",
+          "type": "string"
+        },
+        "media_type": {
+          "title": "Media Type",
+          "type": "string"
+        }
+      },
+      "required": [
+        "kind",
+        "path",
+        "size_bytes",
+        "sha256",
+        "media_type"
+      ],
+      "title": "Artifact",
+      "type": "object"
+    },
+    "JobStatus": {
+      "enum": [
+        "queued",
+        "validating",
+        "rendering",
+        "encoding",
+        "qc",
+        "succeeded",
+        "failed",
+        "cancelled"
+      ],
+      "title": "JobStatus",
+      "type": "string"
+    }
+  },
+  "additionalProperties": false,
+  "description": "Answer of `GET /v1/jobs/{job_id}/artifacts`: metadata only, the files stay in the workspace.",
+  "properties": {
+    "job_id": {
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9_-]{2,79}$",
+      "title": "Job Id",
+      "type": "string"
+    },
+    "status": {
+      "$ref": "#/$defs/JobStatus"
+    },
+    "artifacts": {
+      "items": {
+        "$ref": "#/$defs/Artifact"
+      },
+      "title": "Artifacts",
+      "type": "array"
+    }
+  },
+  "required": [
+    "job_id",
+    "status",
+    "artifacts"
+  ],
+  "title": "ArtifactManifest",
+  "type": "object"
+}

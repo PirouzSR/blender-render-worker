@@ -1,0 +1,7 @@
+-r requirements.in
+httpx
+jsonschema
+pip-tools
+pytest
+pytest-xdist
+ruff

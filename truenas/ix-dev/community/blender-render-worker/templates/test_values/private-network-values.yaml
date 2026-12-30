@@ -1,0 +1,32 @@
+resources:
+  limits:
+    cpus: 2.0
+    memory: 4096
+
+TZ: Europe/Berlin
+
+render_worker:
+  api_token: test-token-test-token-test-token-0001
+  render_device: cpu
+  require_approval: false
+  additional_envs:
+    - name: MAX_QUEUED_JOBS
+      value: "5"
+
+run_as:
+  user: 568
+  group: 568
+
+# No port on the host, only other containers reach the API
+network:
+  api_port:
+    bind_mode: exposed
+    port_number: 8080
+
+storage:
+  workspace:
+    type: volume
+    volume_config:
+      volume_name: test-workspace
+      auto_permissions: true
+  additional_storage: []
