@@ -1,6 +1,7 @@
 # Only what the image needs; everything else, above all .env files, never reaches the builder.
 *
 !scenes
+!assets/fonts
 !worker/app
 !worker/egl
 !worker/requirements.txt

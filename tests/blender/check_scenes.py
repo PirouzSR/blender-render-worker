@@ -19,11 +19,11 @@ sys.path[:0] = [str(ROOT / "scenes"), str(ROOT / "worker")]
 import bpy
 
 import render
-from lib import audit, style
-from lib.stage import SceneError
-from templates import takeaway
+from lib import audit, nodes, style
+from lib.stage import SceneError, key
+from templates import common, takeaway, wave_pair
 
-FONTS = "/usr/share/fonts/opentype/inter"
+FONTS = "/opt/render-worker/fonts"
 PLAN = {
     "width": 270, "height": 480, "fps": 24, "seed": 0, "fonts_dir": FONTS,
     "scenes": [
@@ -63,6 +63,8 @@ def good_scene_passes():
     report = audit.run(fresh())
     assert len(report["curves"]) == 5, report["curves"]
     assert max(c["max_error_px"] for c in report["curves"]) < 0.05
+    assert len(report["hatching"]) == 4, report["hatching"]  # A and B in two scenes; the sum is only a line
+    assert max(h["max_error_px"] for h in report["hatching"]) < 0.05
 
 
 def wrong_amplitude():
@@ -76,6 +78,85 @@ def curve_that_ignores_the_phase():
     curve = stage.curves[-1]
     curve.segment.phi = lambda _frame: 0.0
     expect("physics_mismatch", lambda: audit.run(stage))
+
+
+def hatched(stage, name):
+    return next(c for c in stage.curves if c.hatching and c.hatching.name.startswith(f"HATCH_{name}"))
+
+
+def hatching_is_missing():
+    stage = fresh()
+    hatched(stage, "A").hatching.modifiers.clear()
+    expect("geometry_missing", lambda: audit.run(stage))
+
+
+def hatching_slides_over_the_paper():
+    stage = fresh()
+    curve = hatched(stage, "A")
+    key(curve.hatching, "location", 0, [(curve.segment.first, 0.0), (curve.segment.last, 0.3)])
+    expect("physics_mismatch", lambda: audit.run(stage))
+
+
+def hatching_crosses_its_curve():
+    stage = fresh()
+    curve = hatched(stage, "B")
+    pitch, thickness = style.HATCH_PITCH_PX * style.PX, style.HATCH_PX * style.PX
+    curve.hatching.modifiers["Nodes"].node_group = nodes.hatching(
+        "NG_wrong", curve.segment.control, stage.material, width=common.DRAWN_WIDTH, a=curve.a, b=1.05 * curve.b,
+        k=curve.k, pitch=pitch, thickness=thickness, slant=curve.slant,
+    )  # fmt: skip
+    expect("physics_mismatch", lambda: audit.run(stage))
+
+
+def hatching_leans_the_wrong_way():
+    stage = fresh()
+    a, b = hatched(stage, "A"), hatched(stage, "B")
+    a.hatching.modifiers["Nodes"].node_group = b.hatching.modifiers["Nodes"].node_group
+    a.hatching.location, a.obj.location = b.hatching.location, b.obj.location
+    a.a, a.b = b.a, b.b
+    a.obj.modifiers["Nodes"].node_group = b.obj.modifiers["Nodes"].node_group
+    expect("physics_mismatch", lambda: audit.run(stage))
+
+
+def hatching_tells_a_from_b():
+    """Seen in the drawn lines, frame after frame: A rises to the right, B falls, and no line leaves its place."""
+    stage = fresh()
+    for name, slant in (("A", 1), ("B", -1)):
+        curve, feet = hatched(stage, name), []
+        for frame in (10, 11):
+            stage.scene.frame_set(frame)
+            pieces = [(low, high) for low, high in audit._pieces(curve) if high[1] - low[1] > 1]
+            assert len(pieces) > 100
+            assert all(abs((high[0] - low[0]) / (high[1] - low[1]) - slant) < 0.01 for low, high in pieces)
+            feet.append({round(low[0] - slant * low[1]) for low, _ in pieces})
+        # The wave uncovers a new line now and then. All others are where they were.
+        assert len(feet[0] & feet[1]) >= 0.9 * max(map(len, feet)), "the hatching moved between two frames"
+
+
+def hatching_leaves_a_text_free():
+    stage = fresh()
+    curve = hatched(stage, "A")
+    stage.text("TXT_note", "On the area", size=52, x=300, y=650, color=style.TEXT, first=1, last=24)
+    expect("text_overlap", lambda: audit.run(stage))
+    stage.curves.remove(curve)
+    common.curve(
+        stage, curve.segment, "again", y=wave_pair.ROW_A, a=1.0, b=0.0, k=curve.k, unit_px=wave_pair.UNIT_PX,
+        color=style.WAVE_A, slant=style.RISING,
+    )  # fmt: skip
+    audit.run(stage)
+
+
+def hatching_holds_for_every_wave_a_brief_can_ask_for():
+    plan = copy.deepcopy(PLAN)
+    plan["scenes"] = []
+    for i, (a, b, cycles) in enumerate(((0.1, 1.0, 1.0), (1.0, 1.0, 4.0), (0.7, 0.1, 3.63), (0.4, 0.9, 1.5))):
+        params = WAVES | {"amplitude_a": a, "amplitude_b": b, "cycles_visible": cycles, "phase_end_deg": -360.0}
+        template = ("wave_pair", "resultant_wave")[i % 2]
+        params["headline"] = "Waves"
+        plan["scenes"].append({"template": template, "first": 48 * i + 1, "last": 48 * i + 48, "params": params})
+    report = audit.run(fresh(plan))
+    assert len(report["hatching"]) == 8
+    assert max(h["max_error_px"] for h in report["hatching"]) < 0.4, report["hatching"]
 
 
 def text_outside():
@@ -184,7 +265,9 @@ def empty_picture_is_noticed():
 
 
 CHECKS = [
-    good_scene_passes, wrong_amplitude, curve_that_ignores_the_phase, text_outside, text_on_text, tiny_text,
+    good_scene_passes, wrong_amplitude, curve_that_ignores_the_phase, hatching_is_missing, hatching_slides_over_the_paper,
+    hatching_crosses_its_curve, hatching_leans_the_wrong_way, hatching_tells_a_from_b, hatching_leaves_a_text_free,
+    hatching_holds_for_every_wave_a_brief_can_ask_for, text_outside, text_on_text, tiny_text,
     text_that_cannot_fit, ordinary_texts_fit, room_for_a_point_is_what_the_worker_checks, no_graphics_card, finished_frames_are_kept_and_broken_ones_redone, empty_picture_is_noticed,
     both_engines_draw_the_same,
 ]  # fmt: skip

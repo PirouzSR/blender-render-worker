@@ -15,7 +15,7 @@ FROM python:3.13-slim-trixie@sha256:8ecf205d1da0963036b80808e1d91b2a92c6eb305ecf
 # host. No Vulkan packages: Blender runs on OpenGL here, and Mesa's software Vulkan could stand in for a
 # broken GPU without anyone noticing.
 RUN apt-get update && apt-get install -y --no-install-recommends \
-        ca-certificates ffmpeg fonts-inter tini \
+        ca-certificates ffmpeg tini \
         libegl1 libgl1 libglx0 libgomp1 libice6 libopengl0 libsm6 libx11-6 libxext6 libxfixes3 libxi6 \
         libxkbcommon0 libxrender1 libxxf86vm1 \
     && rm -rf /var/lib/apt/lists/* \
@@ -32,6 +32,9 @@ RUN ln -s /opt/blender/blender /usr/local/bin/blender \
 COPY LICENSE THIRD_PARTY_NOTICES.md /opt/render-worker/
 COPY worker/egl /opt/render-worker/egl
 COPY scenes /opt/render-worker/scenes
+# The licence stays out of the font folder: libass opens every file there and would log an error for each film.
+COPY assets/fonts/OFL.txt /opt/render-worker/Sofia-Sans-OFL.txt
+COPY assets/fonts/*.ttf /opt/render-worker/fonts/
 COPY worker/app /opt/render-worker/worker/app
 
 ENV PYTHONPATH=/opt/render-worker/worker \

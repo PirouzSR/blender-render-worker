@@ -14,8 +14,8 @@ from .render import raise_if_stopped
 AUDIO_RATE = 48_000
 # On the 1080 x 1920 canvas of scenes/lib/style.py; libass scales it to the real size.
 _CAPTION_LEFT_PX, _CAPTION_BOTTOM_PX = 120, 1248
-# libass counts a font size from the highest to the lowest letter, which is 1.21 em in Inter.
-_CAPTION_SIZE = round(CAPTION_EM_PX * 1.21)
+# libass counts a font size from the highest to the lowest letter, which is 1.31 em in Sofia Sans ExtraBold.
+_CAPTION_SIZE = round(CAPTION_EM_PX * 1.31)
 _ASS_HEADER = """[Script Info]
 ScriptType: v4.00+
 PlayResX: 1080
@@ -28,7 +28,7 @@ YCbCr Matrix: None
 Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, \
 Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, \
 MarginV, Encoding
-Style: Caption,Inter,{size},&H00FAF5F2,&H00FAF5F2,&H0020120B,&H0020120B,-1,0,0,0,100,100,0,0,1,5,0,1,{left},0,{bottom},1
+Style: Caption,Sofia Sans ExtraBold,{size},&H002B2113,&H002B2113,&H00E1F1EA,&H00E1F1EA,0,0,0,0,100,100,0,0,1,5,0,1,{left},0,{bottom},1
 
 [Events]
 Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text

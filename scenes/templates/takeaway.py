@@ -4,6 +4,8 @@ from __future__ import annotations
 
 from typing import Any
 
+import bpy
+
 from lib import style
 from lib.stage import Segment, Stage
 
@@ -40,14 +42,17 @@ def build(stage: Stage, segment: Segment, params: dict[str, Any]) -> None:
 
     if caveat:
         y, timing = FIRST_ROW + len(points) * ROW_STEP + 26, arrival(0.12 + 0.10 * len(points))
-        indent = 34
+        margin = 16
         stage.text(
-            f"TXT_caveat_{segment.first}", caveat, size=54, x=style.SAFE_LEFT + indent, y=y, color=style.ACCENT,
-            max_width=style.SAFE_RIGHT_LOWER - style.SAFE_LEFT - indent, max_lines=3, **timing,
+            f"TXT_caveat_{segment.first}", caveat, size=54, x=style.SAFE_LEFT + margin, y=y, color=style.TEXT,
+            max_width=style.SAFE_RIGHT_LOWER - style.SAFE_LEFT - margin, max_lines=3, **timing,
         )  # fmt: skip
         text = stage.items[-1]
+        # Yellow letters would be unreadable on paper, so the yellow goes behind dark ones like a highlighter.
+        bpy.context.view_layer.update()
+        width = max(corner[0] for corner in text.obj.bound_box) / style.PX + 2 * margin
         height = (text.obj.data.body.count("\n") + 1) * style.LINE_HEIGHT_EM * text.em_px
         stage.rectangle(
-            f"BAR_{segment.first}", width=8, height=height, x=style.SAFE_LEFT + 4,
-            y=y - 0.85 * text.em_px + height / 2, depth=0.0, color=style.ACCENT, **timing,
+            f"BAR_{segment.first}", width=width, height=height, x=style.SAFE_LEFT + width / 2,
+            y=y - 0.9 * text.em_px + height / 2, depth=0.0, color=style.ACCENT, **timing,
         )  # fmt: skip

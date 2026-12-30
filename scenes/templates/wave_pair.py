@@ -20,11 +20,12 @@ def build(stage: Stage, segment: Segment, params: dict[str, Any]) -> None:
     a, b = params["amplitude_a"], params["amplitude_b"]
     span = {"first": segment.first, "last": segment.last, **common.fades(stage, segment)}
 
-    common.curve(stage, segment, "A", y=ROW_A, a=a, b=0.0, k=k, color=style.WAVE_A, unit_px=UNIT_PX)
-    common.curve(stage, segment, "B", y=ROW_B, a=0.0, b=b, k=k, color=style.WAVE_B, unit_px=UNIT_PX)
     for name, row, color in (("A", ROW_A, style.WAVE_A), ("B", ROW_B, style.WAVE_B)):
         stage.text(
             f"TXT_label_{name}_{segment.first}", f"Wave {name}", size=52, bold=True,
             x=style.SAFE_LEFT, y=row - UNIT_PX - 20, color=color, **span,
         )  # fmt: skip
     common.phase_row(stage, segment)
+    shared = {"k": k, "unit_px": UNIT_PX}
+    common.curve(stage, segment, "A", y=ROW_A, a=a, b=0.0, color=style.WAVE_A, slant=style.RISING, **shared)
+    common.curve(stage, segment, "B", y=ROW_B, a=0.0, b=b, color=style.WAVE_B, slant=style.FALLING, **shared)

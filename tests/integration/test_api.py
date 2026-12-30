@@ -148,7 +148,7 @@ def test_refusal_names_the_fields_and_stays_short(client, small):
 
 
 def test_point_that_cannot_fit_is_refused_at_once(client, small):
-    small["scenes"][1]["params"] = {"points": ["Same frequency", "Same Wavelength For Both"]}
+    small["scenes"][1]["params"] = {"points": ["Same frequency", "SAME WAVELENGTH FOR BOTH"]}
     response = client.post("/v1/jobs", json=small, headers=AUTH)
     assert (response.status_code, response.json()["detail"]["code"]) == (422, "text_too_long")
 

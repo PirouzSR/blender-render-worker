@@ -3,7 +3,8 @@
 from __future__ import annotations
 
 import math
-from collections.abc import Callable
+import re
+from collections.abc import Callable, Iterable
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
@@ -34,16 +35,21 @@ class Item:
     is_text: bool = False
     em_px: float = 0.0
 
+    def during(self, segment: Segment) -> bool:
+        return self.first <= segment.last and segment.first <= self.last
+
 
 @dataclass(slots=True)
 class Curve:
-    """What the audit compares: the drawn band of `obj` against law.superposition."""
+    """What the audit compares: the drawn band of `obj` and its hatching against law.superposition."""
 
     obj: bpy.types.Object
     segment: Segment
     a: float
     b: float
     k: float
+    hatching: bpy.types.Object | None = None
+    slant: int = 0
 
 
 @dataclass(slots=True)
@@ -91,8 +97,8 @@ class Stage:
         self.scene.display_settings.display_device = "sRGB"
         self.scene.view_settings.view_transform = "Standard"
         self.scene.view_settings.look = "None"
-        self.regular = self._font(fonts_dir / "Inter-Medium.otf")
-        self.bold = self._font(fonts_dir / "Inter-Bold.otf")
+        self.regular = self._font(fonts_dir / style.FONT_REGULAR)
+        self.bold = self._font(fonts_dir / style.FONT_BOLD)
         self.material = _flat_material()
         self.em = self._em_scale()
         self._camera()
@@ -164,9 +170,19 @@ class Stage:
 
     def rectangle(self, name: str, *, width: float, height: float, **placement: Any) -> bpy.types.Object:
         """A filled rectangle in pixels, centred on its position."""
-        w, h = width * PX / 2, height * PX / 2
+        return self.rectangles(name, [(0, 0, width, height)], **placement)
+
+    def rectangles(
+        self, name: str, parts: Iterable[tuple[float, float, float, float]], **placement: Any
+    ) -> bpy.types.Object:
+        """Many rectangles as one object: (x, y, width, height) of each in pixels, x and y from its position."""
+        points, faces = [], []
+        for x, y, width, height in parts:
+            left, right, low, high = x - width / 2, x + width / 2, -y - height / 2, -y + height / 2
+            faces.append(tuple(range(len(points), len(points) + 4)))
+            points += [(left, 0, low), (right, 0, low), (right, 0, high), (left, 0, high)]
         mesh = bpy.data.meshes.new(name)
-        mesh.from_pydata([(-w, 0, -h), (w, 0, -h), (w, 0, h), (-w, 0, h)], [], [(0, 1, 2, 3)])
+        mesh.from_pydata([(x * PX, y, z * PX) for x, y, z in points], [], faces)
         mesh.materials.append(self.material)
         return self.add(name, mesh, **placement)
 
@@ -229,8 +245,10 @@ class Stage:
             left, right = _ink(obj)
             return right - min(left, 0.0)  # from the start of the line, where the audit measures too
 
+        # A number stays on the same line as its unit.
+        words = re.sub(r"(?<=\d)\s+(?=[^\W\d]{1,3}\b)", "\u00a0", body).split(" ")
         lines: list[str] = []
-        for word in body.split():
+        for word in filter(None, words):
             if lines and width(f"{lines[-1]} {word}") <= limit:
                 lines[-1] += f" {word}"
             elif width(word) <= limit:

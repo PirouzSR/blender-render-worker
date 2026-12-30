@@ -21,7 +21,7 @@ class Settings:
     api_token: str
     workspace_root: Path = Path("/workspace")
     scenes_dir: Path = Path("/opt/render-worker/scenes")
-    fonts_dir: Path = Path("/usr/share/fonts/opentype/inter")
+    fonts_dir: Path = Path("/opt/render-worker/fonts")
     blender_bin: str = "blender"
     ffmpeg_bin: str = "ffmpeg"
     ffprobe_bin: str = "ffprobe"

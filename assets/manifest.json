@@ -2,26 +2,30 @@
   "schema_version": 1,
   "assets": [
     {
-      "id": "inter",
-      "name": "Inter",
-      "version": "4.1 (Debian package fonts-inter 4.1+ds-1)",
+      "id": "sofia-sans",
+      "name": "Sofia Sans",
+      "version": "commit 9a1f0ba30f0139b011f9e69c9c462728fa5ef725",
       "kind": "font",
-      "author": "The Inter Project Authors",
-      "source_url": "https://rsms.me/inter/",
+      "author": "The Sofia Sans Project Authors",
+      "source_url": "https://github.com/lettersoup/Sofia-Sans",
       "licence": "OFL-1.1",
-      "licence_url": "https://github.com/rsms/inter/blob/v4.1/LICENSE.txt",
+      "licence_url": "https://github.com/lettersoup/Sofia-Sans/blob/9a1f0ba30f0139b011f9e69c9c462728fa5ef725/OFL.txt",
       "attribution_in_description": false,
-      "stored": "image",
+      "stored": "repository",
       "used_for": "All on-screen text and burned-in captions (see scenes/lib/style.py)",
       "retrieved": "2026-12-29",
       "files": [
         {
-          "path": "/usr/share/fonts/opentype/inter/Inter-Medium.otf",
-          "sha256": "6c222ed2c3660524dd0c14fb745e00fee65c5361ab28f60fba6730bf4e648763"
+          "path": "fonts/OFL.txt",
+          "sha256": "3e824d5099202de2c98cbd8e5ecba54da7d220c1ad851330726e65f3e60842d1"
         },
         {
-          "path": "/usr/share/fonts/opentype/inter/Inter-Bold.otf",
-          "sha256": "9fc6261e817d0b1b2bf1953d8799bb1c837d11aeebbf83ae352e7b4d6de6425d"
+          "path": "fonts/SofiaSans-ExtraBold.ttf",
+          "sha256": "2f923e23b8d8c0c51c647481360e06bc6d1a4588700be1beb7905a684e257e5d"
+        },
+        {
+          "path": "fonts/SofiaSans-SemiBold.ttf",
+          "sha256": "cdf0f41907190aced199fd508c5b277e430e5cf42305d8608904bf9e5e22dc65"
         }
       ]
     }

@@ -1,8 +1,10 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 512 512">
-  <rect width="512" height="512" rx="96" fill="#0B1220"/>
+  <rect width="512" height="512" rx="96" fill="#EAF1E1"/>
+  <path d="M64 6V506M128 0V512M192 0V512M256 0V512M320 0V512M384 0V512M448 6V506M6 64H506M0 128H512M0 192H512M0 256H512M0 320H512M0 384H512M6 448H506" fill="none" stroke="#CBDBC4" stroke-width="4"/>
   <g fill="none" stroke-width="26" stroke-linecap="round">
-    <path d="M72 256C102.7 126 133.3 126 164 256S225.3 386 256 256S317.3 126 348 256S409.3 386 440 256" stroke="#38BDF8"/>
-    <path d="M72 256C102.7 386 133.3 386 164 256S225.3 126 256 256S317.3 386 348 256S409.3 126 440 256" stroke="#FB923C"/>
+    <path d="M72 256C102.7 126 133.3 126 164 256S225.3 386 256 256S317.3 126 348 256S409.3 386 440 256" stroke="#0B5FA5"/>
+    <path d="M72 256C102.7 386 133.3 386 164 256S225.3 126 256 256S317.3 386 348 256S409.3 126 440 256" stroke="#B34500"/>
   </g>
-  <circle cx="256" cy="256" r="34" fill="#FACC15"/>
+  <circle cx="256" cy="256" r="44" fill="#FFE14D"/>
+  <circle cx="256" cy="256" r="18" fill="#13212B"/>
 </svg>

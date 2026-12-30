@@ -19,7 +19,7 @@ from app.fonts import BOLD, Font
 from app.models import JobManifest, ProductionBrief
 
 ROOT = Path(__file__).resolve().parents[1]
-FONTS_DIR = Path(os.environ.get("FONTS_DIR") or Settings.fonts_dir)  # Debian: package fonts-inter
+FONTS_DIR = Path(os.environ.get("FONTS_DIR") or ROOT / "assets/fonts")
 TOKEN = "test-token-" * 4
 AUTH = {"Authorization": f"Bearer {TOKEN}"}
 
@@ -90,10 +90,10 @@ say("START", engine="FAKE", renderer="fake " + device, blender_version="0.0.0")
 for name in ("--blend", "--layout"):
     if name in options: pathlib.Path(options[name]).write_text("{{}}")
 def png(w, h, frame):
-    dark, light = bytes((11, 18, 32)) * w, bytes((250, 250, 250)) * w
-    if fault == "lost" and frame == 60: dark = light = bytes(3 * w)
+    paper, ink = bytes((234, 241, 225)) * w, bytes((19, 33, 43)) * w
+    if fault == "lost" and frame == 60: paper = ink = bytes(3 * w)
     top = 60 + (0 if fault == "frozen" else frame % 200)
-    rows = b"".join(b"\\0" + (light if top <= y < top + 24 and fault != "blank" else dark) for y in range(h))
+    rows = b"".join(b"\\0" + (ink if top <= y < top + 24 and fault != "blank" else paper) for y in range(h))
     chunk = lambda t, d: struct.pack(">I", len(d)) + t + d + struct.pack(">I", zlib.crc32(t + d))
     head = struct.pack(">IIBBBBB", w, h, 8, 2, 0, 0, 0)
     return b"\\x89PNG\\r\\n\\x1a\\n" + chunk(b"IHDR", head) + chunk(b"IDAT", zlib.compress(rows, 1)) + chunk(b"IEND", b"")

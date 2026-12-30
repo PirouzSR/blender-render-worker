@@ -49,9 +49,9 @@ def test_twelve_thousand_letters_do_not_block_the_queue(small, bold):
 
 
 def test_no_word_is_left_alone_on_the_second_line(small, bold):
-    small["script"] = "Noise cancelling uses this."
+    small["script"] = "Noise cancelling is made of this."
     cues = build_cues(ProductionBrief.model_validate(small), bold)
-    assert [cue.lines for cue in cues] == [("Noise cancelling", "uses this.")]
+    assert [cue.lines for cue in cues] == [("Noise cancelling", "is made of this.")]
 
 
 def test_too_much_text_is_measurable(small, bold):

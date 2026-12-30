@@ -8,7 +8,7 @@ from pathlib import Path
 
 from fontTools.ttLib import TTFont
 
-REGULAR, BOLD = "Inter-Medium.otf", "Inter-Bold.otf"
+REGULAR, BOLD = "SofiaSans-SemiBold.ttf", "SofiaSans-ExtraBold.ttf"
 
 
 class Font:
@@ -21,7 +21,7 @@ class Font:
         self._width = {character: advances[glyph][0] for character, glyph in visible.items()}
 
     def width(self, text: str, em: float) -> float:
-        """Without kerning, which only makes it narrower."""
+        """Without kerning, which changes a line by a few pixels at most."""
         return sum(self._width.get(c, self._units) for c in text) * em / self._units
 
     def missing(self, texts: Iterable[str]) -> list[str]:

@@ -38,17 +38,19 @@ def picture(luma: int) -> bytes:
 
 
 def test_picture_summary_tells_lost_frames_from_quiet_ones():
-    good, backdrop, lost = picture(240), picture(20), picture(0)
-    seen = summarize(good + backdrop * 3 + good + lost + good)
-    assert (seen.count, seen.change, seen.lost, seen.longest_blank) == (7, 240, 1, 3)
+    paper, ink, lost = picture(235), bytes([30]) * THUMB_W, picture(0)
+    good = ink + paper[THUMB_W:]
+    seen = summarize(good + paper * 3 + good + lost + good)
+    assert (seen.count, seen.change, seen.lost, seen.longest_blank) == (7, 235, 1, 3)
     assert (seen.first_blank, seen.last_blank) == (False, False)
 
 
 def test_a_caption_does_not_hide_an_empty_picture():
-    canvas = bytearray(picture(0))
-    canvas[THUMB_W * 112 : THUMB_W * 124] = bytes([255]) * (THUMB_W * 12)
-    seen = summarize(bytes(canvas) * 2)
-    assert (seen.change, seen.lost, seen.longest_blank) == (0, 2, 2)
+    for backdrop, caption, lost in ((235, 30, 0), (0, 235, 2)):
+        canvas = bytearray(picture(backdrop))
+        canvas[THUMB_W * 112 : THUMB_W * 124] = bytes([caption]) * (THUMB_W * 12)
+        seen = summarize(bytes(canvas) * 2)
+        assert (seen.change, seen.lost, seen.longest_blank) == (0, lost, 2)
 
 
 def test_a_steady_wave_is_not_taken_for_a_still_picture():

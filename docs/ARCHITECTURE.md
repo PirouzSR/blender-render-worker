@@ -8,8 +8,9 @@ How a job runs, and the reasons behind the main decisions.
    Only then does it answer 202.
 2. One render thread takes jobs in order. Blender and FFmpeg run as separate processes with fixed argument lists.
 3. Blender builds the scene from `plan.json`, which holds only validated numbers and texts. Before the first
-   frame, it measures its own scene: do the curves follow the wave equation to half a pixel, are all texts inside
-   the safe area, large enough and free of each other?
+   frame, it measures its own scene: do the curves follow the wave equation to half a pixel, does the
+   hatching stand still, end at the curve and spare the texts, are all texts inside the safe area, large enough and
+   free of each other?
 4. FFmpeg burns in the captions and encodes H.264 with a silent sound track.
 5. QC inspects the finished file like a platform would, and decodes every frame. Only a film that passes
    everything is `succeeded`.

@@ -5,9 +5,13 @@ The motion lives in the .blend itself: no Python handler is needed to play or re
 
 from __future__ import annotations
 
+import math
+from collections.abc import Iterable
 from typing import Any
 
 import bpy
+
+Box = tuple[float, float, float, float]  # left, bottom, right, top, measured from the origin of the object
 
 
 class Tree:
@@ -41,6 +45,12 @@ class Tree:
             self.feed(socket, value)
         return node.outputs[0]
 
+    def choose(self, condition: Any, if_true: Any, if_false: Any) -> Any:
+        node = self.node("GeometryNodeSwitch", input_type="FLOAT")
+        for socket, value in zip(node.inputs, (condition, if_false, if_true), strict=True):
+            self.feed(socket, value)
+        return node.outputs[0]
+
     def split(self, vector: Any) -> Any:
         node = self.node("ShaderNodeSeparateXYZ")
         self.feed(node.inputs[0], vector)
@@ -53,13 +63,13 @@ class Tree:
         x, y, _ = self.split(node.outputs["Location"])
         return x, y
 
-    def grid(self, width: float, columns: int) -> tuple[Any, Any, Any]:
-        """A strip of quads. Returns the mesh, x along it, and v = -0.5 or +0.5 across it."""
+    def grid(self, width: float, columns: int, height: float = 1.0, rows: int = 2) -> tuple[Any, Any, Any]:
+        """A sheet of quads. Returns the mesh, x along it, and v across it: -0.5 or +0.5 for a strip."""
         node = self.node("GeometryNodeMeshGrid")
         self.feed(node.inputs["Size X"], width)
-        self.feed(node.inputs["Size Y"], 1.0)
+        self.feed(node.inputs["Size Y"], height)
         self.feed(node.inputs["Vertices X"], columns)
-        self.feed(node.inputs["Vertices Y"], 2)
+        self.feed(node.inputs["Vertices Y"], rows)
         x, v, _ = self.split(self.node("GeometryNodeInputPosition").outputs[0])
         return node.outputs["Mesh"], x, v
 
@@ -104,13 +114,79 @@ def ribbon(name: str, control, material, *, width: float, a: float, b: float, k:
     )
 
 
-def area(name: str, control, material, *, width: float, a: float, b: float, k: float):
-    """The surface between the curve and its axis."""
+def hatching(
+    name: str, control, material, *, width: float, a: float, b: float, k: float, pitch: float, thickness: float,
+    slant: int, clear: Iterable[Box] = (),
+):  # fmt: skip
+    """Lines at 45 degrees between the curve and its axis. They stand still: the curve covers and uncovers them.
+
+    A line meets the axis at x = foot and rises (slant 1) or falls (slant -1) to the right. It is made of short pieces:
+    those outside the area are dropped, those that cross the curve end there. The boxes in `clear` stay empty.
+    """
     tree = Tree(name)
-    mesh, x, v = tree.grid(width, RIBBON_COLUMNS)
-    height, _ = tree.wave(x, control, a, b, k)
-    share = tree.math("ADD", v, 0.5)
-    return tree.finish(tree.place(mesh, tree.xyz(x, 0.0, tree.math("MULTIPLY", height, share))), material)
+    reach = a + b  # no wave gets higher
+    spacing = pitch * math.sqrt(2)  # along the axis
+    half = math.ceil((width / 2 + reach) / spacing)
+    pieces = 2 * math.ceil(reach * k / math.tau * PIECES_PER_WAVE)  # an even number puts a joint on the axis
+    # Every piece is a quad with four corners of its own, cut out of a sheet of numbered points. A quad, asked for its
+    # position, gives the middle of its corners; with the added 0.25 all of them round down to the same piece.
+    columns, rows = 2 * (2 * half + 1), 2 * pieces
+    mesh, x, y = tree.grid(columns - 1, columns, rows - 1, rows)
+    column, row = tree.math("ADD", x, (columns - 1) / 2 + 0.25), tree.math("ADD", y, (rows - 1) / 2 + 0.25)
+    line, piece = (tree.math("FLOOR", tree.math("DIVIDE", value, 2)) for value in (column, row))
+    column_rest, row_rest = (tree.math("FLOORED_MODULO", value, 2) for value in (column, row))
+    foot = tree.math("MULTIPLY", tree.math("SUBTRACT", line, half), spacing)
+    above = tree.math("SIGN", tree.math("SUBTRACT", piece, pieces / 2 - 0.5))
+
+    def joint(number: Any) -> Any:
+        return tree.math("MULTIPLY", tree.math("SUBTRACT", number, pieces / 2), 2 * reach / pieces)
+
+    def along(z: Any) -> Any:
+        return tree.math("ADD", foot, tree.math("MULTIPLY", z, slant))
+
+    def room(z: Any) -> tuple[Any, Any]:
+        """Distance from the line to the curve, seen from the axis and negative beyond the curve, and its slope."""
+        height, slope = tree.wave(along(z), control, a, b, k)
+        change = tree.math("SUBTRACT", tree.math("MULTIPLY", slope, slant), 1.0)
+        return tree.math("MULTIPLY", tree.math("SUBTRACT", height, z), above), tree.math("MULTIPLY", change, above)
+
+    low, high = joint(piece), joint(tree.math("ADD", piece, 1.0))
+    (low_room, _), (high_room, _) = room(low), room(high)
+    drop = tree.math("LESS_THAN", tree.math("MAXIMUM", low_room, high_room), 0.0)
+    # The crossing: a straight line between both ends finds it nearly, one step of Newton's method exactly.
+    share = tree.math("DIVIDE", low_room, tree.math("SUBTRACT", low_room, high_room))
+    guess = tree.math("ADD", low, tree.math("MULTIPLY", tree.math("SUBTRACT", high, low), share))
+    crossing = tree.math("SUBTRACT", guess, tree.math("DIVIDE", *room(guess)))
+    crossing = tree.math("MINIMUM", tree.math("MAXIMUM", crossing, low), high)
+    low, high = (
+        tree.choose(tree.math("LESS_THAN", distance, 0.0), crossing, z)
+        for z, distance in ((low, low_room), (high, high_room))
+    )
+
+    for left, bottom, right, top in clear:
+        sides = [tree.math("MULTIPLY", tree.math("SUBTRACT", side, foot), slant) for side in (left, right)]
+        enter = tree.math("MAXIMUM", tree.math("MINIMUM", *sides), bottom)
+        leave = tree.math("MINIMUM", tree.math("MAXIMUM", *sides), top)
+        touched = tree.math("LESS_THAN", tree.math("MAXIMUM", low, enter), tree.math("MINIMUM", high, leave))
+        starts_free, ends_free = tree.math("LESS_THAN", low, enter), tree.math("GREATER_THAN", high, leave)
+        cut_end, cut_start = (tree.math("MULTIPLY", touched, free) for free in (starts_free, ends_free))
+        # Free at both ends or at neither: the piece goes. Free at one end: that end stays.
+        both = tree.math("COMPARE", starts_free, ends_free, 0.5)
+        drop = tree.math("MAXIMUM", drop, tree.math("MULTIPLY", touched, both))
+        low, high = tree.choose(cut_start, leave, low), tree.choose(cut_end, enter, high)
+
+    for rest in (column_rest, row_rest):  # the quads between two lines or two pieces
+        drop = tree.math("MAXIMUM", drop, tree.math("GREATER_THAN", rest, 1.5))
+    delete = tree.node("GeometryNodeDeleteGeometry", domain="FACE")
+    tree.feed(delete.inputs["Geometry"], mesh)
+    tree.feed(delete.inputs["Selection"], drop)
+    z = tree.choose(tree.math("GREATER_THAN", row_rest, 1.0), high, low)
+    side = tree.math("SUBTRACT", tree.math("GREATER_THAN", column_rest, 1.0), 0.5)
+    across = tree.math("MULTIPLY", side, thickness / math.sqrt(2))
+    corner = tree.xyz(
+        tree.math("ADD", along(z), across), 0.0, tree.math("SUBTRACT", z, tree.math("MULTIPLY", across, slant))
+    )
+    return tree.finish(tree.place(delete.outputs[0], corner), material)
 
 
 def rider(name: str, control, material, *, x: float, a: float, b: float, k: float, radius: float):
@@ -167,3 +243,4 @@ def amplitude_readout(name: str, control, material, *, a: float, b: float, size:
 
 
 RIBBON_COLUMNS = 513
+PIECES_PER_WAVE = 32  # of a hatching line, per wavelength

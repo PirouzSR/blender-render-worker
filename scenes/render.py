@@ -59,16 +59,14 @@ def build(plan: dict) -> Stage:
 
 
 def backdrop(stage: Stage) -> None:
-    """A quiet measuring grid behind the whole film."""
-    span = {"first": 1, "last": stage.scene.frame_end, "fade_in": False, "fade_out": False}
-    for i in range(1, 10):
-        stage.rectangle(
-            f"GRID_v{i}", width=2, height=style.CANVAS_H, x=i * 108, y=960, depth=2.0, color=style.GRID, **span
-        )
-    for i in range(1, 18):
-        stage.rectangle(
-            f"GRID_h{i}", width=style.CANVAS_W, height=2, x=540, y=i * 108, depth=2.0, color=style.GRID, **span
-        )
+    """Squared paper with a margin. The lowest left corner stays bare paper, check_backdrop() looks there."""
+    w, h, pitch = style.CANVAS_W, style.CANVAS_H, 36
+    across = [(x, 1.6) for x in range(pitch, w, pitch)] + [(72, 4)]
+    down = [(y, 1.6) for y in range(12, h - 20, pitch)] + [(228, 4)]
+    stage.rectangles(
+        "GRID", [(x - w / 2, 0, thick, h) for x, thick in across] + [(0, y - h / 2, w, thick) for y, thick in down],
+        x=w / 2, y=h / 2, depth=2.0, color=style.GRID, first=1, last=stage.scene.frame_end, fade_in=False, fade_out=False,
+    )  # fmt: skip
 
 
 def configure(stage: Stage, device: str, seed: int) -> str:

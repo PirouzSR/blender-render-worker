@@ -21,12 +21,12 @@ from .render import raise_if_stopped
 from .store import utcnow
 
 THUMB_W, THUMB_H = 108, 192  # a tenth of the canvas in scenes/lib/style.py
-# Burned-in captions are bright, also on an empty picture, so their rows do not count.
+# Burned-in captions are there on an empty picture too, so their rows do not count.
 CAPTION_ROWS = (1090 // 10, 1260 // 10)
-# Brightest spot of a small grey copy. Text and curves are far above it, the bare backdrop far below.
-BLANK_LUMA = 110
-# Darker than the backdrop itself: Blender 5.2 can lose a frame on NVIDIA cards without an error (its
-# issue 168596), which leaves plain black.
+# Between the brightest and the darkest spot of a small grey copy. The bare paper with its lines has up to 16, a lone
+# axis less than 40, texts and curves about 200.
+BLANK_CONTRAST = 40
+# Blender 5.2 can lose a frame on NVIDIA cards without an error (its issue 168596), which leaves plain black.
 LOST_LUMA = 10
 MIN_CHANGE = 16  # the encoder alone makes up to 5 out of a frozen picture, slow waves over 100
 MAX_BLANK_S = 0.25  # scenes fade through the backdrop, which takes a few frames
@@ -167,7 +167,7 @@ def summarize(grey: bytes) -> Pictures:
     size = THUMB_W * THUMB_H
     above, below = (row * THUMB_W for row in CAPTION_ROWS)
     frames = [grey[i : i + above] + grey[i + below : i + size] for i in range(0, len(grey) - size + 1, size)]
-    blank = [max(frame) < BLANK_LUMA for frame in frames]
+    blank = [max(frame) - min(frame) < BLANK_CONTRAST for frame in frames]
     # Growing gaps: samples at equal ones can all fall on the same moment of a steady wave.
     samples = [frames[len(frames) * i * i // 625] for i in range(25)] if frames else []
     return Pictures(

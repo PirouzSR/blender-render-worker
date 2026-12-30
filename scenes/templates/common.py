@@ -3,16 +3,16 @@
 from __future__ import annotations
 
 import math
+from collections.abc import Iterable
 from typing import Any
 
 import bpy
 
-from lib import law, nodes, style
+from lib import audit, law, nodes, style
 from lib.stage import Curve, Segment, Stage, key
 
 DRAWN_WIDTH = (style.CANVAS_W + 40) * style.PX  # the curves run off both sides of the picture
-LINE_PX = 12
-DIAL_X, DIAL_Y, DIAL_R = 166, 1046, 44
+DIAL_X, DIAL_Y, DIAL_R = 162, 1054, 40
 HOLD_IN, HOLD_OUT = 0.22, 0.22  # share of the scene in which the phase rests before and after it glides
 
 
@@ -33,8 +33,8 @@ def drive_waves(stage: Stage, segment: Segment, params: dict[str, Any]) -> None:
 def headline(stage: Stage, segment: Segment, text: str) -> None:
     baseline = 346
     title = stage.text(
-        f"TXT_title_{segment.first}", text, size=72, x=style.SAFE_LEFT, y=baseline, color=style.TEXT, bold=True,
-        max_lines=2, first=segment.first, last=segment.last, **fades(stage, segment),
+        f"TXT_title_{segment.first}", text, size=style.HEADLINE_PX, x=style.SAFE_LEFT, y=baseline, color=style.TEXT,
+        bold=True, max_lines=2, first=segment.first, last=segment.last, **fades(stage, segment),
     )  # fmt: skip
     bpy.context.view_layer.update()
     top = baseline - max(corner[1] for corner in title.bound_box) / style.PX
@@ -48,41 +48,52 @@ def fades(stage: Stage, segment: Segment) -> dict[str, bool]:
 
 def curve(
     stage: Stage, segment: Segment, name: str, *, y: float, a: float, b: float, k: float, color: str,
-    unit_px: float, depth: float = 0.0, fill: float = 0.14, line_px: float = LINE_PX,
+    unit_px: float, depth: float = 0.0, slant: int = 0, line_px: float = style.LINE_PX,
 ) -> None:  # fmt: skip
-    """A wave with its axis and the tinted surface between them. `a` and `b` are relative amplitudes."""
+    """A wave and its axis. `a` and `b` are relative amplitudes. A slant (style.RISING, style.FALLING) hatches the area
+    between them and leaves the texts free that are already on the stage, so write the texts first."""
     unit = unit_px * style.PX
     span = {"first": segment.first, "last": segment.last, **fades(stage, segment)}
     label = f"{name}_{segment.first}"
     stage.rectangle(
-        f"AXIS_{label}", width=style.CANVAS_W, height=2, x=540, y=y, depth=depth + 0.4, color=style.AXIS, **span
-    )
-    shape = {"width": DRAWN_WIDTH, "a": a * unit, "b": b * unit, "k": k}
-    stage.nodes(
-        f"AREA_{label}", nodes.area(f"NG_area_{label}", segment.control, stage.material, **shape),
-        x=540, y=y, depth=depth + 0.2, color=color, alpha=fill, **span,
+        f"AXIS_{label}", width=style.CANVAS_W, height=style.AXIS_PX, x=540, y=y, depth=depth + 0.4,
+        color=style.AXIS, **span,
     )  # fmt: skip
+    shape = {"width": DRAWN_WIDTH, "a": a * unit, "b": b * unit, "k": k}
     band = stage.nodes(
         f"WAVE_{label}",
         nodes.ribbon(f"NG_wave_{label}", segment.control, stage.material, thickness=line_px * style.PX, **shape),
         x=540, y=y, depth=depth, color=color, **span,
     )  # fmt: skip
-    stage.curves.append(Curve(band, segment, a * unit, b * unit, k))
+    area = None
+    if slant:
+        texts = [audit.box_over_time(item) for item in stage.items if item.during(segment)]
+        clear = [tuple(side * style.PX for side in box) for box in audit.boxes_on_area(texts, y, (a + b) * unit_px)]
+        tree = nodes.hatching(
+            f"NG_hatching_{label}", segment.control, stage.material, slant=slant, pitch=style.HATCH_PITCH_PX * style.PX,
+            thickness=style.HATCH_PX * style.PX, clear=clear, **shape,
+        )  # fmt: skip
+        area = stage.nodes(
+            f"HATCH_{label}", tree, x=540, y=y, depth=depth + 0.2, color=color, alpha=style.HATCH_ALPHA, **span
+        )
+    stage.curves.append(Curve(band, segment, a * unit, b * unit, k, area, slant))
 
 
 def dot(
-    stage: Stage, segment: Segment, name: str, *, x: float, y: float, a: float, b: float, k: float, color: str,
-    unit_px: float,
+    stage: Stage, segment: Segment, name: str, *, x: float, y: float, a: float, b: float, k: float, unit_px: float,
+    discs: Iterable[tuple[float, str]] = style.POINT,
 ) -> None:  # fmt: skip
+    """A point that rides on the curve."""
     unit = unit_px * style.PX
-    tree = nodes.rider(
-        f"NG_dot_{name}_{segment.first}", segment.control, stage.material,
-        x=(x - 540) * style.PX, a=a * unit, b=b * unit, k=k, radius=15 * style.PX,
-    )  # fmt: skip
-    stage.nodes(
-        f"DOT_{name}_{segment.first}", tree, x=540, y=y, depth=-0.5, color=color,
-        first=segment.first, last=segment.last, **fades(stage, segment),
-    )  # fmt: skip
+    for i, (radius, color) in enumerate(discs):
+        tree = nodes.rider(
+            f"NG_dot_{name}_{i}_{segment.first}", segment.control, stage.material,
+            x=(x - 540) * style.PX, a=a * unit, b=b * unit, k=k, radius=radius * style.PX,
+        )  # fmt: skip
+        stage.nodes(
+            f"DOT_{name}_{i}_{segment.first}", tree, x=540, y=y, depth=-0.5 - 0.05 * i, color=color,
+            first=segment.first, last=segment.last, **fades(stage, segment),
+        )  # fmt: skip
 
 
 def phase_row(stage: Stage, segment: Segment) -> None:
@@ -102,8 +113,8 @@ def phase_row(stage: Stage, segment: Segment) -> None:
             frames = range(segment.first, segment.last + 1)
             key(hand, "rotation_euler", 1, [(f, -segment.phi(f)) for f in frames])
     stage.ring(f"DIAL_hub_{segment.first}", radius=8, thickness=8, depth=-0.1, color=style.TEXT, **place)
-    stage.text(f"TXT_phase_{segment.first}", "Phase shift", size=52, x=244, y=1064, color=style.MUTED, **span)
+    stage.text(f"TXT_phase_{segment.first}", "Phase shift", size=52, x=244, y=1072, color=style.MUTED, **span)
     tree = nodes.phase_readout(
         f"NG_phase_{segment.first}", segment.control, stage.material, size=76 * stage.em, font=stage.bold
     )
-    stage.readout(f"NUM_phase_{segment.first}", tree, size=76, x=538, y=1073, color=style.TEXT, **span)
+    stage.readout(f"NUM_phase_{segment.first}", tree, size=76, x=538, y=1081, color=style.TEXT, **span)

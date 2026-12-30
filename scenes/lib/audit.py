@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import math
 from typing import Any
 
 import bpy
@@ -10,12 +11,18 @@ from . import law, style
 from .stage import Curve, Item, SceneError, Stage
 from .style import CANVAS_H, CANVAS_W, PX
 
+Box = tuple[float, float, float, float]  # four sides in canvas pixels
+
 CURVE_TOLERANCE_PX = 0.5
+HATCHED_SHARE = 0.8, 1.2  # of the area; few lines give 0.91 to 1.09 of it, depending on where the wave is
 
 
 def run(stage: Stage) -> dict[str, Any]:
     """Raises SceneError on the first problem, else returns what was measured."""
-    return {"curves": [_check_curve(c) for c in stage.curves], "texts": _check_texts(stage)}
+    curves = [_check_curve(c) for c in stage.curves]
+    boxes, texts = _check_texts(stage)
+    hatching = [_check_hatching(c, boxes) for c in stage.curves if c.hatching]
+    return {"curves": curves, "hatching": hatching, "texts": texts}
 
 
 def _samples(first: int, last: int, count: int = 5) -> list[int]:
@@ -47,12 +54,76 @@ def _check_curve(curve: Curve) -> dict[str, Any]:
     return {"object": curve.obj.name, "max_error_px": round(worst, 4)}
 
 
-def _check_texts(stage: Stage) -> list[dict[str, Any]]:
+def _check_hatching(curve: Curve, texts: list[tuple[Item, Box]]) -> dict[str, Any]:
+    """The lines keep their places on the paper, end at the curve or its axis, fill the area and spare the texts."""
+    segment, name = curve.segment, curve.hatching.name
+    spacing = style.HATCH_PITCH_PX * math.sqrt(2)  # of the lines, along the axis
+    axis_y, reach = CANVAS_H / 2 - curve.obj.location.z / PX, (curve.a + curve.b) / PX
+    holes = boxes_on_area([box for item, box in texts if item.during(segment)], axis_y, reach)
+    frames = _samples(segment.first, segment.last)
+    # The next frame too: a slip by whole distances between two samples would look like standing still.
+    frames = sorted({*frames, *(frame + 1 for frame in frames[:-1])})
+    worst, shares = 0.0, []
+    for frame in frames:
+        bpy.context.scene.frame_set(frame)
+
+        def span(x: float, frame: int = frame) -> tuple[float, float]:
+            theta = curve.k * x * PX - segment.wt(frame)
+            height = law.superposition(curve.a, curve.b, theta, segment.phi(frame)) / PX
+            return min(height, 0.0), max(height, 0.0)
+
+        filled = area = 0.0
+        for (x0, z0), (x1, z1) in _pieces(curve):
+            for x, z in ((x0, z0), (x1, z1)):
+                foot = (x - curve.slant * z) / spacing
+                low, high = span(x)
+                worst = max(worst, abs(foot - round(foot)) * spacing, low - z, z - high)
+            x, z = (x0 + x1) / 2, (z0 + z1) / 2
+            if any(left < x < right and bottom < z < top for left, bottom, right, top in holes):
+                raise SceneError("text_overlap", f"{name} runs through a text on frame {frame}")
+            if abs(x) < CANVAS_W / 2:
+                filled += math.dist((x0, z0), (x1, z1)) * style.HATCH_PITCH_PX
+        for x in range(-CANVAS_W // 2, CANVAS_W // 2):
+            low, high = span(x)
+            covered = (min(high, top) - max(low, bottom) for left, bottom, right, top in holes if left < x < right)
+            area += high - low - sum(part for part in covered if part > 0)
+        shares.append(filled / area)
+    if worst > CURVE_TOLERANCE_PX:
+        raise SceneError("physics_mismatch", f"{name} is up to {worst:.1f} px away from where its lines belong")
+    if min(shares) < HATCHED_SHARE[0] or max(shares) > HATCHED_SHARE[1]:
+        raise SceneError("geometry_missing", f"{name} fills {min(shares):.0%} to {max(shares):.0%} of its area")
+    return {"object": name, "max_error_px": round(worst, 4), "filled": [round(min(shares), 3), round(max(shares), 3)]}
+
+
+def boxes_on_area(texts: list[Box], axis_y: float, reach: float) -> list[Box]:
+    """Texts, with a margin, that stand on the area of a curve. Left, bottom, right, top from the middle of its axis."""
+    margin, boxes = style.LABEL_MARGIN_PX, []
+    for left, top, right, bottom in texts:
+        if top - margin < axis_y + reach and bottom + margin > axis_y - reach:
+            middle = CANVAS_W / 2
+            boxes.append(
+                (left - margin - middle, axis_y - bottom - margin, right + margin - middle, axis_y - top + margin)
+            )
+    return boxes
+
+
+def _pieces(curve: Curve) -> list[tuple[tuple[float, float], tuple[float, float]]]:
+    """Both ends of every piece of a hatching line as it is drawn now, in pixels from the middle of the axis."""
+    evaluated, mesh = _evaluated(curve.hatching)
+    shift = curve.obj.matrix_world.inverted() @ curve.hatching.matrix_world
+    points = [shift @ v.co / PX for v in mesh.vertices]
+    quads = [[points[i] for i in face.vertices] for face in mesh.polygons]
+    evaluated.to_mesh_clear()
+    ends = [((a + b) / 2, (c + d) / 2) for a, b, c, d in quads]
+    return [((low.x, low.z), (high.x, high.z)) for low, high in ends]
+
+
+def _check_texts(stage: Stage) -> tuple[list[tuple[Item, Box]], list[dict[str, Any]]]:
     report, boxes = [], []
     for item in stage.items:
         if item.em_px < style.MIN_TEXT_PX:
             raise SceneError("text_too_small", f"{item.obj.name} is only {item.em_px:g} px high")
-        box = _box_over_time(item)
+        box = box_over_time(item)
         left, top, right, bottom = box
         limit = style.SAFE_RIGHT_LOWER if bottom > style.BUTTONS_FROM else style.SAFE_RIGHT_UPPER
         if left < style.SAFE_LEFT or right > limit or top < style.SAFE_TOP or bottom > style.CAPTION_TOP:
@@ -70,13 +141,13 @@ def _check_texts(stage: Stage) -> list[dict[str, Any]]:
             {"object": item.obj.name, "em_px": item.em_px, "box_px": [round(v) for v in box],
              "frames": [item.first, item.last]}
         )  # fmt: skip
-    return report
+    return boxes, report
 
 
-def _box_over_time(item: Item) -> tuple[float, float, float, float]:
-    """Largest box in canvas pixels while the text is on screen; numbers change their width."""
+def box_over_time(item: Item) -> Box:
+    """Largest box in canvas pixels while the text is on screen. Only the numbers change."""
     boxes = []
-    for frame in _samples(item.first, item.last):
+    for frame in [item.first] if item.obj.type == "FONT" else _samples(item.first, item.last):
         bpy.context.scene.frame_set(frame)
         evaluated, mesh = _evaluated(item.obj)
         points = [item.obj.matrix_world @ v.co for v in mesh.vertices]
@@ -88,5 +159,5 @@ def _box_over_time(item: Item) -> tuple[float, float, float, float]:
     return (min(b[0] for b in boxes), min(b[1] for b in boxes), max(b[2] for b in boxes), max(b[3] for b in boxes))
 
 
-def _overlap(a: tuple[float, ...], b: tuple[float, ...]) -> bool:
+def _overlap(a: Box, b: Box) -> bool:
     return a[0] < b[2] and b[0] < a[2] and a[1] < b[3] and b[1] < a[3]

@@ -52,10 +52,10 @@ def test_good_job(run, blender):
     }  # fmt: skip
     assert not list((folder / "exports").glob("partial*"))
     assert len(blender.calls) == 1
-    # The stand-in draws nothing where the captions are, so whatever is bright there is a caption.
+    # The stand-in draws nothing where the captions are, so whatever is dark there is a caption.
     argv = ["ffmpeg", "-v", "error", "-ss", "1", "-i", str(folder / "exports/final.mp4"), "-frames:v", "1"]
     argv += ["-vf", "crop=iw:ih*0.09:0:ih*0.57,format=gray", "-f", "rawvideo", "-"]
-    assert max(subprocess.run(argv, capture_output=True, check=True).stdout) > 200
+    assert min(subprocess.run(argv, capture_output=True, check=True).stdout) < 60
 
 
 def test_secrets_stay_out_of_tools_and_logs(run, blender, monkeypatch):

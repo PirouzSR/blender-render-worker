@@ -1,7 +1,7 @@
 # Assets
 
-Everything on screen is drawn by the code in `scenes/`; the only outside asset so far is the font Inter,
-which `worker/Dockerfile` installs from Debian.
+Everything on screen is drawn by the code in `scenes/`; the only outside asset so far is the font Sofia Sans in
+`fonts/`, which `worker/Dockerfile` copies into the image together with its licence.
 
 Rules:
 
