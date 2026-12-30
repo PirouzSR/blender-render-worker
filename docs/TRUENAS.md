@@ -85,12 +85,12 @@ The image has three tags per release:
 | Tag | Moves to |
 |---|---|
 | `latest` | every release |
-| `0.1` | every release of 0.1 |
-| `0.1.0` | never |
+| `0.2` | every release of 0.2 |
+| `0.2.0` | never |
 
 TrueNAS looks once a day whether `latest` points to something new and then shows *Update available* on the app.
 *Update* fetches the image and restarts the app. This needs Apps > Configuration > Settings > *Check for docker image
-updates*, which is on by default. To stay on one version, write `:0.1.0` in the YAML.
+updates*, which is on by default. To stay on one version, write `:0.2.0` in the YAML.
 
 An update stops a running film. It goes back to the queue and starts over with the new version. The previous image
 stays on the pool, up to about 2 GB each time; delete it now and then under Apps > Configuration > *Manage Container

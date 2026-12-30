@@ -20,8 +20,7 @@ brief into an issue; report security problems as described in [SECURITY.md](SECU
 docker build --platform linux/amd64 -f worker/Dockerfile -t blender-render-worker:dev .
 ```
 
-The tests need Python 3.13, FFmpeg with libass and the font Inter (Debian: `fonts-inter`; elsewhere set
-`FONTS_DIR`). Tests that miss FFmpeg are skipped.
+The tests need Python 3.13 and FFmpeg with libass. Tests that miss FFmpeg are skipped.
 
 ```bash
 pip install --require-hashes -r worker/requirements-dev.txt
@@ -57,10 +56,10 @@ After a change of `worker/app/models.py` run `python scripts/export_schemas.py`.
 3. Push the tag:
 
    ```bash
-   git tag v0.1.0 && git push origin v0.1.0
+   git tag v0.2.0 && git push origin v0.2.0
    ```
 
-CI builds and tests the image again and publishes exactly this image under three tags, for example `0.1.0`, `0.1`
+CI builds and tests the image again and publishes exactly this image under three tags, for example `0.2.0`, `0.2`
 and `latest`. Then it creates the release on GitHub with the text from the changelog. A published version is never
 overwritten.
 

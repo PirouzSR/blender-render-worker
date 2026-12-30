@@ -14,15 +14,17 @@ your client ── POST /v1/jobs ──▶ worker ──▶ Blender 5.2 LTS ─�
 - **Safe to feed from a language model.** Every field of a brief is typed and bounded. None of them can become a
   path, a command, Blender Python or an FFmpeg argument.
 - **Nothing half-finished.** A film counts only after 21 checks on the encoded file. Before the first frame, the
-  scene is measured: are the curves right, do all texts fit, does nothing overlap?
+  scene is measured: are the curves and their hatching right, do all texts fit, does nothing overlap?
 - **Survives trouble.** Jobs live in plain files, continue after a restart and wait when the disk is full.
 - **GPU or CPU.** It tries an NVIDIA card first and falls back to the processor.
 - **Private.** Every request needs a token. The container runs without root, without extra rights and without
   access to Docker.
 
-**State:** early. It works end to end on the CPU. The path for NVIDIA cards is complete but not yet confirmed on
-real hardware; `/health` says which device it can use. There are three scene templates, all about waves, and the
-sound track is silent. The TrueNAS guide follows the source code of TrueNAS and has not been tried on a real system yet.
+**State:** early. It works end to end on the CPU and on an NVIDIA card; `/health` says which device it can use.
+The way with a card was confirmed on real hardware on 2026-12-30, with version 0.1.0: 206 s for the 28 s example
+in 1080 × 1920, drawn by EEVEE, 0.246 s per frame. Version 0.2.0 has a new look and has not been timed on a card
+yet. There are three scene templates, all about waves, and the sound track is silent. The TrueNAS guide follows
+the source code of TrueNAS and has not been tried on a real system yet.
 
 ## Install
 
@@ -59,7 +61,7 @@ processor is emulated.
 curl -H "Authorization: Bearer $WORKER_API_TOKEN" -H "Content-Type: application/json" -d @examples/interference_job.json http://127.0.0.1:8000/v1/jobs
 ```
 
-That is the film in the picture, 28 seconds in 1080 × 1920. On a CPU it takes a while: 33 minutes on a
+That is the film in the picture, 28 seconds in 1080 × 1920. On a CPU it takes a while: 19 minutes on a
 Mac that emulates the processor. Requests and error codes are in the [API guide](docs/API.md); every field of a brief
 with its limits is in [`schemas/production_brief.schema.json`](schemas/production_brief.schema.json).
 
