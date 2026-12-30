@@ -10,8 +10,10 @@ Only the newest release gets fixes.
 
 - The API is made for a private network. It speaks plain HTTP and has one token for everybody. Do not make it
   reachable from the internet.
-- Briefs count as untrusted. A brief that runs code, reads or writes a file outside its own job folder, or gets
-  past the approval is a security problem.
+- Briefs count as untrusted. A brief that runs code, or reads or writes a file outside its own job folder, is a
+  security problem.
+- The approval is a statement of the client, not a proof. Whoever writes the field `approval` can approve a brief;
+  [the API guide](docs/API.md#approval) says how to keep that in the hands of a person.
 - Whoever has the token can fill the queue and use computing time. That is a known limit, not a flaw.
 
 The [architecture](docs/ARCHITECTURE.md#security) explains the measures and the remaining risks.

@@ -71,7 +71,7 @@ Environment variables. Only the token is required.
 |---|---|---|
 | `WORKER_API_TOKEN` | | At least 32 characters without spaces |
 | `RENDER_DEVICE` | `auto` | `auto`: GPU, else CPU. `gpu`: never the CPU. `cpu`: never the GPU |
-| `REQUIRE_APPROVAL` | `true` | Refuse briefs without `approval.state: "approved"`, so nothing is rendered that no person has seen |
+| `REQUIRE_APPROVAL` | `true` | Refuse briefs without `approval.state: "approved"`. The worker cannot tell who set it, see [approval](docs/API.md#approval) |
 | `MAX_CONCURRENT_RENDERS` | `1` | Films at the same time, up to 4 |
 | `MAX_QUEUED_JOBS` | `20` | More are refused |
 | `MIN_FREE_DISK_GB` | `5` | Below this, new jobs are refused and waiting ones wait |

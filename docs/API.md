@@ -40,7 +40,7 @@ its logs stays.
 - `duration_seconds`: 5 to 90, and exactly the sum of the scene durations.
 - `resolution`: a list, `[1080, 1920]`; `[720, 1280]`, `[540, 960]` and `[270, 480]` for previews. `fps`: 24, 25, 30, 50 or 60.
 - `script`: becomes the captions, unless scenes carry their own `narration`, which is then shown during that scene.
-- `approval`: `{"state": "approved", "approved_by": "…", "approved_at": "…"}`.
+- `approval`: `{"state": "approved", "approved_by": "…", "approved_at": "…"}`, see [below](#approval).
 - `burn_captions`: `false` leaves the captions out of the picture; the subtitle file is still written.
 - Unknown fields are rejected. No field is ever used as a path, a command or code.
 
@@ -52,6 +52,17 @@ its logs stays.
 
 In a `takeaway` the points arrive one after the other and the caveat comes last. Plan about 6 s for three points
 and a caveat, 8 s for four; the worker warns when a caveat is on screen too briefly to be read.
+
+### Approval
+
+The worker refuses a brief whose `approval.state` is not `approved`. This stops a client that forgot to ask. It does
+not prove that a person agreed, because the field is part of the brief and the token does not say who sends it.
+
+If something other than a person writes your briefs, such as a language model:
+
+- Let the client remove `approval` from every brief it receives and set the field itself, only after a step that a
+  person takes there.
+- Never give the token to the author of the briefs.
 
 ## Job states
 

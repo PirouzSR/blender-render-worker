@@ -27,7 +27,7 @@ queue and keeps complete frames. On the fourth crash in the same job it gives up
 | One render at a time | Graphics memory is often small and shared with other apps, such as media servers |
 | JSON files instead of a database | One worker and few jobs; people can read them, and a snapshot of the folder is a full backup |
 | `/health` needs the token too | It reveals versions and job names. Docker's health check runs inside the container and knows the token |
-| Approval is checked by the worker | A person should see a brief before it costs hours of rendering; a mistake in the client must not get around that |
+| Approval is checked by the worker | A client that forgets to ask a person gets a refusal instead of hours of rendering. It is a safeguard against mistakes, not a proof |
 | The API serves no files | Clients read them from the shared folder, so the API stays small |
 | Texts stay in x 120–780 (888 in the upper part), y 288–1248 | The area that the ad templates of YouTube, TikTok and Instagram all leave free. No platform publishes figures for normal posts |
 
@@ -45,6 +45,8 @@ Remaining risks:
 - The API speaks plain HTTP, so the token crosses your network unencrypted. If you do not trust every device in
   it, let client and worker share a Docker network, as in the [TrueNAS guide](TRUENAS.md#call-it-from-n8n), or
   put a reverse proxy with HTTPS in front.
+- The worker believes the field `approval`. If the author of a brief can write it, for example a language model,
+  nothing proves that a person agreed; see [approval](API.md#approval).
 - Whoever has the token can fill the queue; limits on queue, duration and disk space bound the damage.
 - The container shares the kernel and the graphics driver with the host. A container is not a strong boundary.
 - Debian packages are taken as they are on the day of the build. Rebuild now and then for security fixes.
