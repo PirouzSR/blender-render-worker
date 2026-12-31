@@ -2,6 +2,31 @@
 
 Versions follow [Semantic Versioning](https://semver.org). Before 1.0.0, a new minor version may change the API.
 
+## 0.3.0
+
+Sound: a voice, music, tones and effects, made for the loudspeaker of a phone. [How it works](docs/SOUND.md).
+
+- New in the brief: `audio` with `voice`, `music`, `effects` and `pronunciations`. `"audio": {}` turns everything on. A
+  brief without `audio` gives the same silent film as 0.2.0.
+- A narrator speaks the `narration` of the scenes: Kokoro-82M with the voice af_heart, on the processor and without a
+  network. Numbers, units and signs become words; what has no rule is refused with `unspeakable_text`.
+- The picture follows the voice. Captions appear with their words, and a change is over before the voice names its
+  result. A scene whose text does not fit gets longer, with a warning; `audio.scenes` in the state of a job has the real
+  lengths.
+- `tone_hz` in a wave scene makes the two waves audible, calculated from the phase and the heights in the picture.
+  `change_sentence` names the sentence with which the phase starts to change.
+- Music is composed for each film from its `job_id`, in one of six moods. No recordings and no samples are used.
+- The mix has -14 LUFS and at most -1.5 dBTP. The quality check measures that in the finished file and looks for every
+  sentence and every tone.
+- `/health` has `voice`; the state of a job has `audio`; `qc.json` has `warnings`, `lufs` and `true_peak_dbtp`; the
+  timeline of a film with sound is a new artifact. New errors: `narration_too_long`, `voice_failed`, `voice_timeout`,
+  `mix_failed`. New setting: `SPEECH_TIMEOUT_SECONDS`.
+- The image is about 350 MB larger to download and 450 MB larger on disk: the voice, onnxruntime, NumPy and espeak-ng.
+- 0.2.0 cannot show the state of jobs that 0.3.0 made, should you go back.
+
+Known limits: one voice, in English. The quality check cannot hear whether a word is pronounced well. The time for voice
+and mix on a real server has not been measured yet.
+
 ## 0.2.0
 
 A new look: ink on squared paper.

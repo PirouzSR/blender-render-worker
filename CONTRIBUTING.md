@@ -6,10 +6,10 @@ brief into an issue; report security problems as described in [SECURITY.md](SECU
 
 | Folder | Content |
 |---|---|
-| `worker/` | API, queue, encoding, quality check, `Dockerfile` |
+| `worker/` | API, queue, encoding, quality check, `Dockerfile`; the sound in `worker/app/sound/` |
 | `scenes/` | Scene templates and the Blender entry point; colours and layout in `scenes/lib/style.py` |
 | `schemas/` | JSON schemas, generated from `worker/app/models.py` |
-| `examples/` | A complete brief |
+| `examples/` | Two complete briefs, one with sound |
 | `assets/` | Sources and licences of everything that appears in a film |
 | `truenas/` | The custom app and the catalog app for TrueNAS |
 | `tests/` | Unit, pipeline and Blender tests |
@@ -56,10 +56,10 @@ After a change of `worker/app/models.py` run `python scripts/export_schemas.py`.
 3. Push the tag:
 
    ```bash
-   git tag v0.2.0 && git push origin v0.2.0
+   git tag v0.3.0 && git push origin v0.3.0
    ```
 
-CI builds and tests the image again and publishes exactly this image under three tags, for example `0.2.0`, `0.2`
+CI builds and tests the image again and publishes exactly this image under three tags, for example `0.3.0`, `0.3`
 and `latest`. Then it creates the release on GitHub with the text from the changelog. A published version is never
 overwritten.
 

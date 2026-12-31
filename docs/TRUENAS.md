@@ -86,15 +86,15 @@ The image has three tags per release:
 | Tag | Moves to |
 |---|---|
 | `latest` | every release |
-| `0.2` | every release of 0.2 |
-| `0.2.0` | never |
+| `0.3` | every release of 0.3 |
+| `0.3.0` | never |
 
 TrueNAS looks once a day whether `latest` points to something new and then shows *Update available* on the app.
 *Update* fetches the image and restarts the app. This needs Apps > Configuration > Settings > *Check for docker image
-updates*, which is on by default. To stay on one version, write `:0.2.0` in the YAML.
+updates*, which is on by default. To stay on one version, write `:0.3.0` in the YAML.
 
 An update stops a running film. It goes back to the queue and starts over with the new version. The previous image
-stays on the pool, up to about 2 GB each time; delete it now and then under Apps > Configuration > *Manage Container
+stays on the pool, up to about 2.3 GB each time; delete it now and then under Apps > Configuration > *Manage Container
 Images*.
 
 ### Update automatically
@@ -110,9 +110,9 @@ It does nothing when there is no update or the app is stopped. With the app from
 command works; replace the name in all three places by the name of your app.
 
 Think about whether you want this: new versions then start without anyone looking. If one is bad, put the previous
-version into the YAML, for example `:0.1.0`; the jobs in the dataset stay. TrueNAS 25.10 reports a failed update of a
-custom app as a success, so check now and then that the app is running; the reason for a failure is in
-`/var/log/app_lifecycle.log`.
+version into the YAML, for example `:0.2.0`; the jobs in the dataset stay, but 0.2.0 cannot show the state of jobs that
+0.3.0 made. TrueNAS 25.10 reports a failed update of a custom app as a success, so check now and then that the app is
+running; the reason for a failure is in `/var/log/app_lifecycle.log`.
 
 ## Call it from n8n
 

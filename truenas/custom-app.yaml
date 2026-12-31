@@ -7,7 +7,7 @@
 # meaning on the way.
 services:
   render-worker:
-    # "latest" is what lets TrueNAS notice new releases. "0.2.0" instead stays on that version.
+    # "latest" is what lets TrueNAS notice new releases. "0.3.0" instead stays on that version.
     image: "ghcr.io/pirouzsr/blender-render-worker:latest"
     restart: "unless-stopped"
     user: "568:568"  # the user "apps" of TrueNAS

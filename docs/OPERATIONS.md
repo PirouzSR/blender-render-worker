@@ -8,6 +8,7 @@
   manifest.json        state, warnings, error, artifacts with checksums
   worker.log           every step and all output of Blender and FFmpeg
   qc.json              every check with expected and actual value
+  audio/               sentences, times and mix of a film with sound, see SOUND.md
   plan.json scene.blend layout.json   what Blender drew, and where the texts sit
   renders/<device>-…/  the frames
   exports/             final.mp4, thumbnail.png, captions.srt
@@ -45,6 +46,10 @@ The log of the container (JSON lines) holds starts, accepted and finished jobs.
 | n8n cannot connect | `localhost` in the address, or SSRF protection is on in n8n: add the address to `N8N_SSRF_ALLOWED_IP_RANGES` |
 | `render_failed` with `SIGKILL` | Out of memory: raise the limit or stop other apps |
 | `render_failed` with `stalled` | No frame for 10 minutes; on a slow CPU raise `STALL_TIMEOUT_SECONDS` |
+| `/health` says `the voice does not work` | `voice.detail` has the reason, `/workspace/diagnostics/worker.log` the details. Too little memory is likely: the voice needs about 0.8 GB while it speaks |
+| `voice_timeout` | The processor is very slow or busy; raise `SPEECH_TIMEOUT_SECONDS` |
+| `voice_failed` | `worker.log` says why, in the lines with `[voice]`. The words of one scene may upset the model; change them |
+| A word sounds wrong | Give it another spelling with `pronunciations`; `audio.scenes` shows how the text was read |
 | `qc_failed: lost_frames` | See below |
 
 ### GPU
