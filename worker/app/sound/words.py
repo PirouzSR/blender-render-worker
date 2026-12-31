@@ -128,6 +128,12 @@ _AFTER_LETTER = frozenset(
     "cannot will must may should would could only never always".split()
 )
 _AFTER_VERB = frozenset("the a an by b c no up down behind ahead first late half one two more less its it to".split())
+# "A 12 V battery" is a twelve volt battery, but "the 12 V of it" are twelve volts.
+_BEFORE_NOUN = frozenset("a an the this that each every one no its your our".split())
+_NO_NOUN = frozenset(
+    "of is are was were be and or to in at on by for from per than with as but when while if that which stay become "
+    "remain mean add make".split()
+)
 _SAID_AS_WORD = frozenset(
     "nasa radar laser sonar lidar maglev ram all and any are both but can do down every for go good in is it less more must never no none not now of off on one "
     "only or out same six so stop ten than that the this three to too two up very wave why wrong yes you zero".split()
@@ -146,7 +152,7 @@ _TOKEN = re.compile(
           | (?P<range>-|\ ?–\ ?)(?={_NUMBER})
           | \ ?(?P<part>[½⅓⅔¼¾])
           | \ ?(?P<times>[x×])(?!{_LETTER})
-          | \ ?(?P<unit>{_UNIT})(?P<power>[²³])?(?:/(?P<per>{_UNIT})(?P<perpower>[²³])?)?(?![\w°])
+          | (?P<join>[ \-]?)(?P<unit>{_UNIT})(?P<power>[²³])?(?:/(?P<per>{_UNIT})(?P<perpower>[²³])?)?(?![\w°])
           | (?!\d)
         ))
   | (?P<mixed>(?={_LETTER}*\d)(?:{_LETTER}|\d)+(?:\.\d+)*)
@@ -351,10 +357,19 @@ def _say_number(match: re.Match[str]) -> list[Said]:
     if match["times"]:
         return [*out, "times"]
     if unit := match["unit"]:
-        out += _unit(unit, match["power"], one=digits == "1").split()
+        out += _unit(unit, match["power"], one=digits == "1" or _describes(match)).split()
         if per := match["per"]:
             out += ["per", *_unit(per, match["perpower"], one=True).split()]
     return out
+
+
+def _describes(match: re.Match[str]) -> bool:
+    """The size stands in front of the thing that has it: a 90° turn, a 5-mm drill."""
+    if match["join"] == "-":
+        return True
+    before = re.search(r"(\w*)\s*$", match.string[: match.start()]).group(1).lower()
+    after = re.match(r"[ -]([a-z]+)", match.string[match.end() :])
+    return before in _BEFORE_NOUN and after is not None and after.group(1) not in _NO_NOUN
 
 
 def _unit(symbol: str, power: str | None, *, one: bool) -> str:
@@ -387,6 +402,8 @@ def _fraction(raw: str, whole: str, decimals: str, over: int) -> list[Said]:
     if decimals or not whole or over == 0:
         raise Unspeakable(raw)
     top = int(whole)
+    if (top, over) == (24, 7):
+        return ["twenty", "four", "seven"]
     if over in _FRACTIONS and top < over:
         name = _FRACTIONS[over] or ordinal(over)
         return [*cardinal(top).split(), name if top == 1 else {"half": "halves"}.get(name, f"{name}s")]
