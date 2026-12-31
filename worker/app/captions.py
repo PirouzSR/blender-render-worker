@@ -51,11 +51,12 @@ def _cues_for(text: str, start: float, end: float, font: Font) -> list[Cue]:
 
 def _blocks(text: str, font: Font) -> list[tuple[str, ...]]:
     """Blocks of at most two short lines that do not run across the end of a sentence."""
-    blocks: list[tuple[str, ...]] = []
-    for sentence in _SENTENCE_END.split(plain(text)):
-        lines = _wrap(sentence, font)
-        blocks.extend(_balance(lines[i : i + MAX_LINES], font) for i in range(0, len(lines), MAX_LINES))
-    return blocks
+    return [block for sentence in _SENTENCE_END.split(plain(text)) for block in sentence_blocks(sentence, font)]
+
+
+def sentence_blocks(sentence: str, font: Font) -> list[tuple[str, ...]]:
+    lines = _wrap(plain(sentence), font)
+    return [_balance(lines[i : i + MAX_LINES], font) for i in range(0, len(lines), MAX_LINES)]
 
 
 def _balance(lines: list[str], font: Font) -> tuple[str, ...]:

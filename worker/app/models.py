@@ -23,11 +23,16 @@ from pydantic import (
     model_validator,
 )
 
+from .sound.words import sentences
+
 JOB_ID_PATTERN = r"^[A-Za-z0-9][A-Za-z0-9_-]{2,79}$"
 JobId = Annotated[str, StringConstraints(pattern=JOB_ID_PATTERN)]
 
 MAX_DURATION_SECONDS = 90
 MAX_SCENES = 12
+# Music that the worker composes itself, see app/sound/music.py. "auto" picks one of them by the job_id.
+MOODS = ("notebook", "pulse", "glass", "clockwork", "dusk", "sunrise")
+MAX_SENTENCE = 300  # characters; the voice loses its melody in longer ones, and viewers the thread
 Resolution = tuple[int, int]
 # Exact 9:16 sizes with even sides, as H.264 with 4:2:0 colour needs them. Small ones are previews.
 RESOLUTIONS: tuple[Resolution, ...] = ((1080, 1920), (720, 1280), (540, 960), (270, 480))
@@ -100,12 +105,36 @@ class _SceneBase(Strict):
     narration: Prose | None = Field(default=None, description="Caption text for exactly this scene")
 
 
-class WavePairScene(_SceneBase):
+class _WaveScene(_SceneBase):
+    """What only the scenes with two waves have besides their picture."""
+
+    tone_hz: float | None = Field(
+        default=None, ge=20, le=16_000,
+        description="Real frequency of the waves, only for scenes about sound: both waves are then heard as one tone",
+    )  # fmt: skip
+    change_sentence: int | None = Field(
+        default=None, ge=1, le=50,
+        description="Number of the sentence with which the phase starts to change, if the worker shall not choose it",
+    )  # fmt: skip
+
+    @model_validator(mode="after")
+    def _change_is_said(self) -> Self:
+        if self.change_sentence is not None:
+            count = len(sentences(self.narration)) if self.narration else 0
+            if self.change_sentence > max(count - 1, min(count, 1)):
+                raise ValueError(
+                    f"change_sentence is {self.change_sentence}, but the change has to be over before the last of the "
+                    f"{count} sentence(s) starts"
+                )
+        return self
+
+
+class WavePairScene(_WaveScene):
     template: Literal["wave_pair"]
     params: WavePairParams = Field(default_factory=WavePairParams)
 
 
-class ResultantWaveScene(_SceneBase):
+class ResultantWaveScene(_WaveScene):
     template: Literal["resultant_wave"]
     params: ResultantWaveParams = Field(default_factory=ResultantWaveParams)
 
@@ -116,6 +145,39 @@ class TakeawayScene(_SceneBase):
 
 
 Scene = Annotated[WavePairScene | ResultantWaveScene | TakeawayScene, Field(discriminator="template")]
+
+
+# --- sound --------------------------------------------------------------------------------------
+
+
+class Pronunciation(Strict):
+    """Another spelling for the ear, for example "Fourier" as "foor-ee-ay"."""
+
+    word: Annotated[str, StringConstraints(pattern=r"^[A-Za-z0-9À-ÖØ-öø-ÿ][A-Za-z0-9À-ÖØ-öø-ÿ'-]{0,39}$")]
+    say: Annotated[str, StringConstraints(pattern=r"^[A-Za-z]+(?:[ '-][A-Za-z]+)*$", max_length=60)]
+
+
+class Audio(Strict):
+    """The sound of the film. A brief without it makes a silent film."""
+
+    voice: Literal["narrator", "none"] = Field(default="narrator", description="Speaks the narration of the scenes")
+    music: Literal["auto", "none", *MOODS] = Field(  # type: ignore[valid-type]
+        default="auto", description="Composed for this film by the worker; auto picks the mood by the job_id"
+    )
+    effects: bool = Field(default=True, description="Quiet pencil and paper sounds for what happens in the picture")
+    pronunciations: list[Pronunciation] = Field(default_factory=list, max_length=20)
+
+    @field_validator("pronunciations")
+    @classmethod
+    def _one_way_to_say_it(cls, value: list[Pronunciation]) -> list[Pronunciation]:
+        words = [hint.word.lower() for hint in value]
+        if twice := sorted({word for word in words if words.count(word) > 1}):
+            raise ValueError(f"more than one entry for {', '.join(twice)}")
+        return value
+
+    @property
+    def hints(self) -> dict[str, str]:
+        return {hint.word.lower(): hint.say for hint in self.pronunciations}
 
 
 # --- brief --------------------------------------------------------------------------------------
@@ -152,6 +214,7 @@ class ProductionBrief(Strict):
     script: Annotated[str, StringConstraints(strip_whitespace=True, min_length=10, max_length=12_000)]
     scenes: list[Scene] = Field(min_length=1, max_length=MAX_SCENES)
     burn_captions: bool = True
+    audio: Audio | None = Field(default=None, description="Without it the film is silent")
     seed: int = Field(default=0, ge=0, le=2**31 - 1)
     approval: Approval | None = None
 
@@ -179,6 +242,27 @@ class ProductionBrief(Strict):
                 f"scene durations add up to {total:g} s, but duration_seconds is {self.duration_seconds:g}"
             )
         return self
+
+    @model_validator(mode="after")
+    def _sound_fits(self) -> Self:
+        waves = [(number, s) for number, s in enumerate(self.scenes, 1) if not isinstance(s, TakeawayScene)]
+        for number, scene in waves:
+            if scene.tone_hz is not None and not self.audio:
+                raise ValueError(f"scene {number} has a tone_hz, but the brief has no audio")
+            if scene.change_sentence is not None and not self.narrated:
+                raise ValueError(f"scene {number} has a change_sentence, but the brief has no voice")
+        if self.audio and self.audio.voice != "none":
+            if not self.narrated:
+                raise ValueError("audio.voice needs a narration in at least one scene; the script is not spoken")
+            for number, scene in enumerate(self.scenes, 1):
+                if any(len(text) > MAX_SENTENCE for text in sentences(scene.narration or "")):
+                    raise ValueError(f"scene {number} has a sentence of more than {MAX_SENTENCE} characters")
+        return self
+
+    @property
+    def narrated(self) -> bool:
+        """A voice speaks in this film."""
+        return bool(self.audio and self.audio.voice != "none" and any(scene.narration for scene in self.scenes))
 
     @property
     def approved(self) -> bool:
@@ -223,6 +307,13 @@ class ProductionBrief(Strict):
     def fingerprint(self) -> str:
         """Same film, same value, whatever the spacing of the JSON or the time stamp of the approval."""
         content = self.model_dump(mode="json", exclude={"approval"})
+        # Fields that came after 0.2.0 count only when they are used, so that older briefs keep their value.
+        if content["audio"] is None:
+            del content["audio"]
+        for scene in content["scenes"]:
+            for name in ("tone_hz", "change_sentence"):
+                if scene.get(name, 0) is None:
+                    del scene[name]
         canonical = json.dumps(content, sort_keys=True, separators=(",", ":"))
         return hashlib.sha256(canonical.encode()).hexdigest()
 
@@ -267,8 +358,39 @@ class RenderInfo(Strict):
     seconds_per_frame: float | None = Field(description="Null when every frame came from an earlier run")
 
 
+class SceneSound(Strict):
+    """What the voice made of a scene."""
+
+    scene: int = Field(description="Counted from 1")
+    asked_seconds: float = Field(description="As in the brief")
+    seconds: float = Field(description="In the film; longer when the narration needed the time")
+    speech_start: float | None = Field(
+        description="First word, in seconds from the start of the film; null without a voice"
+    )
+    speech_end: float | None
+    speed: float | None = Field(description="Of the voice, 1 to 1.06")
+    spoken: str | None = Field(description="The narration as it was read, with numbers, units and signs in words")
+
+
+class AudioInfo(Strict):
+    voice: Literal["narrator", "none"]
+    voice_model: str | None = Field(description="Program, model and speaker")
+    music: str | None = Field(description="Mood, also when the brief said auto; null without music")
+    music_seed: int | None = Field(description="Together with the mood and the times it gives the same piece again")
+    music_key: str | None
+    music_bpm: float | None
+    effects: bool
+    tones_hz: list[float]
+    duration_seconds: float = Field(description="Of the film, which can be longer than the brief asked for")
+    lufs: float | None = Field(description="Loudness of the finished film; null until it is measured")
+    true_peak_dbtp: float | None
+    scenes: list[SceneSound]
+
+
 class Artifact(Strict):
-    kind: Literal["video", "thumbnail", "captions", "qc_report", "layout_report", "blend", "brief", "log"]
+    kind: Literal[
+        "video", "thumbnail", "captions", "sound", "timeline", "qc_report", "layout_report", "blend", "brief", "log"
+    ]
     path: str = Field(description="Relative to the workspace")
     size_bytes: int
     sha256: str
@@ -292,6 +414,9 @@ class JobManifest(Strict):
     warnings: list[str] = Field(default_factory=list)
     error: ErrorInfo | None = None
     render: RenderInfo | None = None
+    audio: AudioInfo | None = Field(
+        default=None, description="Null for a silent film, else set once the times are fixed"
+    )
     qc_passed: bool | None = None
     artifacts: list[Artifact] = Field(default_factory=list)
 
@@ -328,11 +453,20 @@ class QcReport(Strict):
     passed: bool
     checked_at: datetime
     checks: list[QcCheck]
+    warnings: list[str] = Field(default_factory=list, description="About the sound; they also come to the job")
+    lufs: float | None = Field(default=None, description="Null for a silent film")
+    true_peak_dbtp: float | None = None
 
 
 class GpuHealth(Strict):
     state: Literal["pending", "available", "unavailable", "disabled"]
     renderer: str | None = None
+    detail: str | None = None
+
+
+class VoiceHealth(Strict):
+    state: Literal["pending", "available", "unavailable"]
+    model: str | None = None
     detail: str | None = None
 
 
@@ -347,5 +481,6 @@ class Health(Strict):
     workspace_writable: bool
     free_disk_gb: float | None
     gpu: GpuHealth
+    voice: VoiceHealth = Field(description="Without it, briefs with a narrator fail and all others still render")
     queued_jobs: int
     active_jobs: list[str]

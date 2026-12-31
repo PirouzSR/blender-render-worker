@@ -60,6 +60,39 @@
       },
       "title": "Checks",
       "type": "array"
+    },
+    "warnings": {
+      "description": "About the sound; they also come to the job",
+      "items": {
+        "type": "string"
+      },
+      "title": "Warnings",
+      "type": "array"
+    },
+    "lufs": {
+      "anyOf": [
+        {
+          "type": "number"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "description": "Null for a silent film",
+      "title": "Lufs"
+    },
+    "true_peak_dbtp": {
+      "anyOf": [
+        {
+          "type": "number"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "True Peak Dbtp"
     }
   },
   "required": [

@@ -84,6 +84,54 @@
       "title": "AssetRequirement",
       "type": "object"
     },
+    "Audio": {
+      "additionalProperties": false,
+      "description": "The sound of the film. A brief without it makes a silent film.",
+      "properties": {
+        "voice": {
+          "default": "narrator",
+          "description": "Speaks the narration of the scenes",
+          "enum": [
+            "narrator",
+            "none"
+          ],
+          "title": "Voice",
+          "type": "string"
+        },
+        "music": {
+          "default": "auto",
+          "description": "Composed for this film by the worker; auto picks the mood by the job_id",
+          "enum": [
+            "auto",
+            "none",
+            "notebook",
+            "pulse",
+            "glass",
+            "clockwork",
+            "dusk",
+            "sunrise"
+          ],
+          "title": "Music",
+          "type": "string"
+        },
+        "effects": {
+          "default": true,
+          "description": "Quiet pencil and paper sounds for what happens in the picture",
+          "title": "Effects",
+          "type": "boolean"
+        },
+        "pronunciations": {
+          "items": {
+            "$ref": "#/$defs/Pronunciation"
+          },
+          "maxItems": 20,
+          "title": "Pronunciations",
+          "type": "array"
+        }
+      },
+      "title": "Audio",
+      "type": "object"
+    },
     "Claim": {
       "additionalProperties": false,
       "properties": {
@@ -111,6 +159,29 @@
         "sources"
       ],
       "title": "Claim",
+      "type": "object"
+    },
+    "Pronunciation": {
+      "additionalProperties": false,
+      "description": "Another spelling for the ear, for example \"Fourier\" as \"foor-ee-ay\".",
+      "properties": {
+        "word": {
+          "pattern": "^[A-Za-z0-9À-ÖØ-öø-ÿ][A-Za-z0-9À-ÖØ-öø-ÿ'-]{0,39}$",
+          "title": "Word",
+          "type": "string"
+        },
+        "say": {
+          "maxLength": 60,
+          "pattern": "^[A-Za-z]+(?:[ '-][A-Za-z]+)*$",
+          "title": "Say",
+          "type": "string"
+        }
+      },
+      "required": [
+        "word",
+        "say"
+      ],
+      "title": "Pronunciation",
       "type": "object"
     },
     "ResultantWaveParams": {
@@ -195,6 +266,36 @@
           "default": null,
           "description": "Caption text for exactly this scene",
           "title": "Narration"
+        },
+        "tone_hz": {
+          "anyOf": [
+            {
+              "maximum": 16000,
+              "minimum": 20,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Real frequency of the waves, only for scenes about sound: both waves are then heard as one tone",
+          "title": "Tone Hz"
+        },
+        "change_sentence": {
+          "anyOf": [
+            {
+              "maximum": 50,
+              "minimum": 1,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Number of the sentence with which the phase starts to change, if the worker shall not choose it",
+          "title": "Change Sentence"
         },
         "template": {
           "const": "resultant_wave",
@@ -379,6 +480,36 @@
           "description": "Caption text for exactly this scene",
           "title": "Narration"
         },
+        "tone_hz": {
+          "anyOf": [
+            {
+              "maximum": 16000,
+              "minimum": 20,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Real frequency of the waves, only for scenes about sound: both waves are then heard as one tone",
+          "title": "Tone Hz"
+        },
+        "change_sentence": {
+          "anyOf": [
+            {
+              "maximum": 50,
+              "minimum": 1,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Number of the sentence with which the phase starts to change, if the worker shall not choose it",
+          "title": "Change Sentence"
+        },
         "template": {
           "const": "wave_pair",
           "title": "Template",
@@ -508,6 +639,18 @@
       "default": true,
       "title": "Burn Captions",
       "type": "boolean"
+    },
+    "audio": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/Audio"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "description": "Without it the film is silent"
     },
     "seed": {
       "default": 0,

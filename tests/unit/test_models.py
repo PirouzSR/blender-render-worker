@@ -57,6 +57,69 @@ def test_rejects_what_is_not_in_the_contract(small, change):
         ProductionBrief.model_validate(small | change)
 
 
+@pytest.mark.parametrize(
+    "audio",
+    [
+        {"voice": "/models/other.onnx"},
+        {"voice": "af_heart"},
+        {"music": "https://example.org/a.mp3"},
+        {"music": "../track"},
+        {"effects": "loud"},
+        {"command": "rm"},
+        {"pronunciations": [{"word": "a b", "say": "x"}]},
+        {"pronunciations": [{"word": "x", "say": "[[f]]"}]},
+        {"pronunciations": [{"word": "x", "say": "a1"}]},
+        {"pronunciations": [{"word": "x", "say": "x" * 61}]},
+        {"pronunciations": [{"word": "Sin", "say": "sine"}, {"word": "sin", "say": "sin"}]},
+        {"pronunciations": [{"word": f"w{i}", "say": "x"} for i in range(21)]},
+    ],
+)
+def test_audio_takes_plain_choices_only(spoken, audio):
+    with pytest.raises(ValidationError):
+        ProductionBrief.model_validate(spoken | {"audio": audio})
+
+
+@pytest.mark.parametrize(
+    ("scene", "changes", "message"),
+    [
+        (0, {"tone_hz": 19}, "tone_hz"),
+        (0, {"tone_hz": 16_001}, "tone_hz"),
+        (1, {"tone_hz": 1000}, "tone_hz"),  # a takeaway has no wave
+        (0, {"change_sentence": 3}, "before the last"),
+        (0, {"change_sentence": 0}, "change_sentence"),
+        (0, {"narration": "word " * 70}, "more than 300 characters"),
+    ],
+)
+def test_rejects_sound_that_makes_no_sense(spoken, scene, changes, message):
+    spoken["scenes"][scene] |= changes
+    with pytest.raises(ValidationError, match=message):
+        ProductionBrief.model_validate(spoken)
+
+
+def test_tone_and_voice_need_their_counterparts(spoken):
+    with pytest.raises(ValidationError, match="scene 1 has a tone_hz, but the brief has no audio"):
+        ProductionBrief.model_validate(spoken | {"audio": None})
+    for scene in spoken["scenes"]:
+        del scene["narration"]
+    with pytest.raises(ValidationError, match="needs a narration"):
+        ProductionBrief.model_validate(spoken)
+    assert not ProductionBrief.model_validate(spoken | {"audio": {"voice": "none"}}).narrated
+
+
+def test_older_briefs_keep_their_fingerprint(example):
+    """A job sent again after the update must be recognised. The value is the one of version 0.2.0."""
+    fingerprint = ProductionBrief.model_validate(example).fingerprint()
+    assert fingerprint == "7b0650d2d709110b7618212e892ed754d078735ba87d3b793ad2aaadbbb057ec"
+    assert ProductionBrief.model_validate(example | {"audio": {}}).fingerprint() != fingerprint
+
+
+def test_moods_have_a_composer():
+    from app.models import MOODS
+    from app.sound.music import _MOODS
+
+    assert tuple(_MOODS) == MOODS
+
+
 def test_scene_frames_do_not_drift(small):
     third = 5 / 3
     small["scenes"] = [{"template": "wave_pair", "duration_seconds": third}] * 3

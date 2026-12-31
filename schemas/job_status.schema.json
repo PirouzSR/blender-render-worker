@@ -9,6 +9,8 @@
             "video",
             "thumbnail",
             "captions",
+            "sound",
+            "timeline",
             "qc_report",
             "layout_report",
             "blend",
@@ -44,6 +46,139 @@
         "media_type"
       ],
       "title": "Artifact",
+      "type": "object"
+    },
+    "AudioInfo": {
+      "additionalProperties": false,
+      "properties": {
+        "voice": {
+          "enum": [
+            "narrator",
+            "none"
+          ],
+          "title": "Voice",
+          "type": "string"
+        },
+        "voice_model": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Program, model and speaker",
+          "title": "Voice Model"
+        },
+        "music": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Mood, also when the brief said auto; null without music",
+          "title": "Music"
+        },
+        "music_seed": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Together with the mood and the times it gives the same piece again",
+          "title": "Music Seed"
+        },
+        "music_key": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Music Key"
+        },
+        "music_bpm": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Music Bpm"
+        },
+        "effects": {
+          "title": "Effects",
+          "type": "boolean"
+        },
+        "tones_hz": {
+          "items": {
+            "type": "number"
+          },
+          "title": "Tones Hz",
+          "type": "array"
+        },
+        "duration_seconds": {
+          "description": "Of the film, which can be longer than the brief asked for",
+          "title": "Duration Seconds",
+          "type": "number"
+        },
+        "lufs": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Loudness of the finished film; null until it is measured",
+          "title": "Lufs"
+        },
+        "true_peak_dbtp": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "True Peak Dbtp"
+        },
+        "scenes": {
+          "items": {
+            "$ref": "#/$defs/SceneSound"
+          },
+          "title": "Scenes",
+          "type": "array"
+        }
+      },
+      "required": [
+        "voice",
+        "voice_model",
+        "music",
+        "music_seed",
+        "music_key",
+        "music_bpm",
+        "effects",
+        "tones_hz",
+        "duration_seconds",
+        "lufs",
+        "true_peak_dbtp",
+        "scenes"
+      ],
+      "title": "AudioInfo",
       "type": "object"
     },
     "ErrorInfo": {
@@ -165,6 +300,85 @@
       ],
       "title": "RenderInfo",
       "type": "object"
+    },
+    "SceneSound": {
+      "additionalProperties": false,
+      "description": "What the voice made of a scene.",
+      "properties": {
+        "scene": {
+          "description": "Counted from 1",
+          "title": "Scene",
+          "type": "integer"
+        },
+        "asked_seconds": {
+          "description": "As in the brief",
+          "title": "Asked Seconds",
+          "type": "number"
+        },
+        "seconds": {
+          "description": "In the film; longer when the narration needed the time",
+          "title": "Seconds",
+          "type": "number"
+        },
+        "speech_start": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "First word, in seconds from the start of the film; null without a voice",
+          "title": "Speech Start"
+        },
+        "speech_end": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Speech End"
+        },
+        "speed": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Of the voice, 1 to 1.06",
+          "title": "Speed"
+        },
+        "spoken": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The narration as it was read, with numbers, units and signs in words",
+          "title": "Spoken"
+        }
+      },
+      "required": [
+        "scene",
+        "asked_seconds",
+        "seconds",
+        "speech_start",
+        "speech_end",
+        "speed",
+        "spoken"
+      ],
+      "title": "SceneSound",
+      "type": "object"
     }
   },
   "additionalProperties": false,
@@ -265,6 +479,18 @@
         }
       ],
       "default": null
+    },
+    "audio": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/AudioInfo"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "description": "Null for a silent film, else set once the times are fixed"
     },
     "qc_passed": {
       "anyOf": [

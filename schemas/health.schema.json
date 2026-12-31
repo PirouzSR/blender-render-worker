@@ -44,6 +44,49 @@
       ],
       "title": "GpuHealth",
       "type": "object"
+    },
+    "VoiceHealth": {
+      "additionalProperties": false,
+      "properties": {
+        "state": {
+          "enum": [
+            "pending",
+            "available",
+            "unavailable"
+          ],
+          "title": "State",
+          "type": "string"
+        },
+        "model": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Model"
+        },
+        "detail": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Detail"
+        }
+      },
+      "required": [
+        "state"
+      ],
+      "title": "VoiceHealth",
+      "type": "object"
     }
   },
   "additionalProperties": false,
@@ -109,6 +152,10 @@
     "gpu": {
       "$ref": "#/$defs/GpuHealth"
     },
+    "voice": {
+      "$ref": "#/$defs/VoiceHealth",
+      "description": "Without it, briefs with a narrator fail and all others still render"
+    },
     "queued_jobs": {
       "title": "Queued Jobs",
       "type": "integer"
@@ -130,6 +177,7 @@
     "workspace_writable",
     "free_disk_gb",
     "gpu",
+    "voice",
     "queued_jobs",
     "active_jobs"
   ],
