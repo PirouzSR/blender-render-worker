@@ -94,6 +94,20 @@ def test_a_scene_gets_longer_when_its_text_needs_it(spoken, bold):
         assert scene.sentences[-1].end <= scene.start + scene.seconds
 
 
+def test_a_few_hundredths_are_not_worth_a_longer_scene(spoken, bold):
+    """The end of the scene is a little shorter then. Otherwise one more picture would come with a warning."""
+
+    def film(seconds):
+        spoken["scenes"][0]["duration_seconds"] = seconds
+        spoken["duration_seconds"] = sum(scene["duration_seconds"] for scene in spoken["scenes"])
+        return spoken_film(ProductionBrief.model_validate(spoken), bold, lambda text: 0.15 * len(text))
+
+    needs = film(7).scenes[0].seconds
+    seconds = needs - timeline.SLACK / 2
+    assert film(seconds).warnings == []
+    assert film(needs - 2 * timeline.SLACK).warnings != []
+
+
 def test_a_film_that_gets_too_long_names_the_scene(spoken, bold):
     spoken["scenes"][0]["narration"] = "This sentence is long and goes on and on until everybody has left. " * 25
     with pytest.raises(JobError) as error:

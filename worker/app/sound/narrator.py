@@ -59,12 +59,11 @@ class Narrator:
     def scene(self, text: SceneText) -> tuple[float, list[tuple[np.ndarray, list[float]]]]:
         """The speed and, for every sentence, its sound and the seconds at which its captions start."""
         speed, clips = 1.0, self._say(text, 1.0)
-        for _ in range(2):  # the length does not follow the speed exactly
-            lengths = [len(clip) / RATE for clip, _ in clips]
-            wanted = min(speed * speed_for(text.shape, lengths), FASTEST)
-            if wanted - speed < 0.002:
+        for _ in range(3):  # the length does not follow the speed exactly
+            faster = speed_for(text.shape, [len(clip) / RATE for clip, _ in clips])
+            if faster == 1 or speed == FASTEST:
                 break
-            speed = min(wanted + 0.004, FASTEST)
+            speed = min(speed * faster + 0.004, FASTEST)
             clips = self._say(text, speed)
         return speed, clips
 

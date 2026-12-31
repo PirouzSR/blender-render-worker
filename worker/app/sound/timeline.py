@@ -28,6 +28,7 @@ FASTEST = 1.06
 LEAD_FIRST, LEAD = 0.12, 0.30  # before the first word: of the film, of a later scene
 GAP = 0.20  # between two sentences, on top of the few hundredths that a clip keeps
 TAIL, TAIL_TONE, TAIL_FINAL = 0.35, 0.45, 1.0  # after the last word
+SLACK = 0.08  # so much of the tail may be missing: not worth another speed or length
 ALONE, JOINING, AFTER_JOIN = 0.75, 0.40, 0.10  # wave A alone, B comes in, then the voice
 ALONE_FIRST = 1.0  # in the first scene the voice does not wait
 GLIDE_LEAD, GLIDE_MIN, GLIDE_MAX = 0.10, 1.4, 4.0
@@ -109,7 +110,7 @@ def arrange(shape: Shape, lengths: Sequence[float], spare: float = 0.0) -> Place
 def speed_for(shape: Shape, lengths: Sequence[float]) -> float:
     """1 when the scene is long enough, else as much faster as needed and allowed."""
     speech = sum(lengths)
-    missing = arrange(shape, lengths).end - shape.seconds
+    missing = arrange(shape, lengths).end - shape.seconds - SLACK
     if missing <= 0 or not speech:
         return 1.0
     return min(speech / max(speech - missing, 0.01), FASTEST)
@@ -153,7 +154,7 @@ def build(
     for number, shape in enumerate(forms):
         if number + 1 in said:
             need = arrange(shape, [clip.seconds for clip in said[number + 1].clips]).end
-            if need > counts[number] / fps + 1e-6:
+            if need > max(counts[number] / fps, shape.seconds) + SLACK + 1e-3:
                 counts[number] = math.ceil(need * fps - 1e-6)
                 needs.append((need - shape.seconds, number + 1, counts[number] / fps, shape.seconds))
     if sum(counts) / fps > MAX_DURATION_SECONDS + 1e-6:
