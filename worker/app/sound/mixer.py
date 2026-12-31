@@ -23,7 +23,7 @@ from .records import RATE, Mix, Timeline
 TARGET_LUFS = -14.0
 # The highest level between two samples. -1.5 is allowed in the finished file, the rest is for what the AAC encoder adds.
 CEILING_DB = -2.3
-UNDER_VOICE_LUFS, BETWEEN_LUFS, ALONE_LUFS = -32.0, -25.0, -15.0  # of the music
+UNDER_VOICE_LUFS, BETWEEN_LUFS, ALONE_LUFS = -30.0, -23.5, -15.0  # of the music
 _CLOSED_GAP = 0.7  # pauses of the voice up to this length do not let the music up
 _AHEAD, _DOWN, _HOLD, _UP = 0.05, 0.25, 0.15, 0.45  # the music is down before a word and comes back slowly after it
 
