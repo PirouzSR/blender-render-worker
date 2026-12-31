@@ -8,6 +8,7 @@ select = ["E", "F", "W", "I", "B", "UP", "SIM", "RUF", "S", "PT", "BLE"]
 ignore = [
     "E501",                       # the formatter wraps what can be wrapped
     "RUF001", "RUF002", "RUF003", # real typographic characters are wanted
+    "SIM905",                     # a list of words reads better as a text
     "BLE001", "S603",             # broad excepts and subprocesses are deliberate and commented where they occur
 ]
 
