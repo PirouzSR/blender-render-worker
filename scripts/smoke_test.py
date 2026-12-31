@@ -43,9 +43,10 @@ def brief(full: bool) -> dict:
     if not full:
         data.update(duration_seconds=6, resolution=[270, 480], fps=24, script="Two waves can cancel. Only here.")
         data["scenes"] = [
-            {"template": "resultant_wave", "duration_seconds": 4},
+            {"template": "resultant_wave", "duration_seconds": 4, "narration": "Two waves can cancel. Only here."},
             {"template": "takeaway", "duration_seconds": 2, "params": {"caveat": "Only here."}},
         ]
+        data["audio"] = {}
     return data
 
 
@@ -61,9 +62,10 @@ def main() -> int:
         return 2
     deadline = time.monotonic() + (options.timeout or (21_600 if options.full else 600))
 
-    while True:  # the start-up check of the graphics card takes a moment
+    while True:  # the start-up check of graphics card and voice takes a moment
         status, health = call(f"{base}/health", token)
-        if status not in (200, 503) or health["gpu"]["state"] != "pending" or time.monotonic() > deadline:
+        waiting = status in (200, 503) and "pending" in (health["gpu"]["state"], health["voice"]["state"])
+        if not waiting or time.monotonic() > deadline:
             break
         time.sleep(2)
     print(f"health {status}: {json.dumps(health, indent=2)}")
@@ -85,7 +87,11 @@ def main() -> int:
             print(f"{job['status']} {job['progress']['percent']:.0f} %", flush=True)
             shown = now
         if job["status"] in ("succeeded", "failed", "cancelled"):
-            print(json.dumps({k: job[k] for k in ("status", "warnings", "error", "render", "qc_passed")}, indent=2))
+            print(
+                json.dumps(
+                    {k: job[k] for k in ("status", "warnings", "error", "render", "audio", "qc_passed")}, indent=2
+                )
+            )
             return 0 if job["status"] == "succeeded" else 1
         time.sleep(2)
     print("gave up waiting; the job goes on in the worker")
