@@ -107,7 +107,8 @@ for done, frame in enumerate(range(first, last + 1), 1):
         child = subprocess.Popen(["sleep", "300"]); (here / "child.pid").write_text(str(child.pid)); time.sleep(300)
     target = out / f"frame_{{frame:05d}}.png"
     if not target.exists():
-        target.write_bytes(png(plan["width"], plan["height"], frame)); new += 1
+        partial = out / "partial.png"  # like the real one: a stop never leaves half a frame under the final name
+        partial.write_bytes(png(plan["width"], plan["height"], frame)); partial.replace(target); new += 1
     if faults.get("slow") and not diagnostic: time.sleep(faults["slow"])
     say("PROGRESS", done=done, total=last - first + 1)
 say("DONE", rendered=new, seconds=0.5)
