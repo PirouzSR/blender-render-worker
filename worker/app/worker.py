@@ -19,6 +19,7 @@ from .errors import JobCancelled, JobError, WorkerStopping
 from .fonts import BOLD, REGULAR, Font, plain
 from .models import (
     Artifact,
+    AudioInfo,
     ErrorInfo,
     JobManifest,
     JobStatus,
@@ -29,6 +30,9 @@ from .models import (
 from .procs import JobLog, Stop, StopSignal
 from .qc import inspect
 from .render import Renderer
+from .sound import film, speech
+from .sound.records import Timeline
+from .sound.words import Unspeakable
 from .store import CorruptJob, JobNotFound, JobStore, WorkspaceLock, sha256_file, utcnow, write_atomic
 
 logger = logging.getLogger("worker")
@@ -42,6 +46,7 @@ _ARTIFACTS: tuple[tuple[str, str, str], ...] = (
     ("video", "exports/final.mp4", "video/mp4"),
     ("thumbnail", "exports/thumbnail.png", "image/png"),
     ("captions", "exports/captions.srt", "application/x-subrip"),
+    ("timeline", "audio/timeline.json", "application/json"),
     ("qc_report", "qc.json", "application/json"),
     ("layout_report", "layout.json", "application/json"),
     ("blend", "scene.blend", "application/x-blender"),
@@ -68,6 +73,10 @@ class UnsupportedCharacters(Exception):
 
 class TextTooLong(Exception):
     """This text does not fit on the screen at a size that can be read."""
+
+
+class UnspeakableText(Exception):
+    """The voice has no words for these signs."""
 
 
 class Worker:
@@ -144,6 +153,10 @@ class Worker:
             for point in brief.points():
                 if self._fonts[0].width(plain(point), POINT_MIN_EM_PX) > POINT_WIDTH_PX:
                     raise TextTooLong(point)
+            try:
+                speech.texts(brief, self._fonts[1])
+            except Unspeakable as error:
+                raise UnspeakableText(str(error)) from None
             if len(self._queue) >= self.settings.max_queued_jobs:
                 raise QueueFull
             if self.free_disk_gb() < self.settings.min_free_disk_gb:
@@ -263,7 +276,14 @@ class Worker:
             brief = self.store.brief(job_id)
         except CorruptJob as error:
             raise JobError("brief_unreadable", str(error)) from error
-        cues = build_cues(brief, self._fonts[1])
+        timeline = None
+        if brief.audio:  # the narration first: picture and captions follow it
+            timeline, audio = film.prepare(self.settings, brief, self._fonts[1], job_dir, log, stop)
+            brief = film.as_timed(brief, timeline)
+            self._note_audio(job_id, audio, brief.total_frames)
+            for text in timeline.warnings:
+                self._warn(job_id, log, text)
+        cues = timeline.cues if timeline else build_cues(brief, self._fonts[1])
         write_atomic(job_dir / "exports" / "captions.srt", to_srt(cues))
         speed = slowest_reading_speed(cues)
         if speed > MAX_READING_SPEED:
@@ -278,21 +298,34 @@ class Worker:
         self._enter(job_id, JobStatus.RENDERING, log, stop)
         info = self.renderer.render(
             brief, job_dir, log, stop, self._progress_writer(job_id, brief.total_frames),
-            lambda text: self._warn(job_id, log, text),
+            lambda text: self._warn(job_id, log, text), timeline,
         )  # fmt: skip
         if info.device == "gpu":
             self.diagnostics.gpu_worked(info.renderer)
         frames_dir = self.store.root / info.frames_dir
         self.store.update(job_id, lambda m: setattr(m, "render", info))
-        shutil.copyfile(frames_dir / f"frame_{thumbnail_frame(brief):05d}.png", job_dir / "exports" / "thumbnail.png")
+        shutil.copyfile(
+            frames_dir / f"frame_{thumbnail_frame(brief, timeline):05d}.png", job_dir / "exports" / "thumbnail.png"
+        )
 
         self._enter(job_id, JobStatus.ENCODING, log, stop)
-        video = encode(self.settings, brief, job_dir, frames_dir, cues, log, stop)
+        mixed = film.mix(self.settings, job_dir, log, stop) if timeline else None
+        sound = speech.folder(job_dir) / "mix.wav" if mixed else None
+        video = encode(self.settings, brief, job_dir, frames_dir, cues, log, stop, sound)
 
         self._enter(job_id, JobStatus.QC, log, stop)
-        report = inspect(self.settings, brief, video, job_dir, log, stop)
+        report = inspect(
+            self.settings, brief, video, job_dir, log, stop, (timeline, mixed) if timeline and mixed else None
+        )
         write_atomic(job_dir / "qc.json", report.model_dump_json(indent=2) + "\n")
         self.store.update(job_id, lambda m: setattr(m, "qc_passed", report.passed))
+        if timeline and mixed:
+            about = mixed.music or {}
+            measured = {"lufs": report.lufs, "true_peak_dbtp": report.true_peak_dbtp}
+            measured |= {"music_key": about.get("key"), "music_bpm": about.get("bpm")}
+            self._note_audio(job_id, audio.model_copy(update=measured), brief.total_frames)
+            for text in report.warnings:
+                self._warn(job_id, log, text)
         if not report.passed:
             failed = "; ".join(f"{c.name}: {c.actual} instead of {c.expected}" for c in report.checks if not c.passed)
             raise JobError("qc_failed", failed)
@@ -311,6 +344,13 @@ class Worker:
             manifest.status = status
             manifest.started_at = manifest.started_at or utcnow()
             manifest.worker_version = __version__  # an update may have interrupted the job
+
+        self.store.update(job_id, change)
+
+    def _note_audio(self, job_id: str, audio: AudioInfo, frames: int) -> None:
+        def change(manifest: JobManifest) -> None:
+            manifest.audio = audio
+            manifest.progress.frames_total = frames  # a scene may have become longer
 
         self.store.update(job_id, change)
 
@@ -372,11 +412,13 @@ class Worker:
         return self.store.relative(Path(self.store.job_dir(job_id)) / "worker.log")
 
 
-def thumbnail_frame(brief: ProductionBrief) -> int:
+def thumbnail_frame(brief: ProductionBrief, timeline: Timeline | None = None) -> int:
     """The middle of a scene, where nothing fades: of the first with both waves and their sum, else of the longest."""
     ranges = brief.scene_frames()
-    for scene, (first, last) in zip(brief.scenes, ranges, strict=True):
+    for number, (scene, (first, last)) in enumerate(zip(brief.scenes, ranges, strict=True)):
         if scene.template == "resultant_wave":
-            return first + (last - first) // 2
+            middle = first + (last - first) // 2
+            join = timeline.scenes[number].join if timeline else None
+            return min(max(middle, first + round((join[1] + 0.3) * brief.fps)), last - 1) if join else middle
     first, last = max(ranges, key=lambda span: span[1] - span[0])
     return first + (last - first) // 2

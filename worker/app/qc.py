@@ -12,12 +12,17 @@ from itertools import groupby
 from pathlib import Path
 from typing import IO, Any
 
+import numpy as np
+
 from .config import Settings
 from .encode import AUDIO_RATE
 from .errors import JobError
 from .models import ProductionBrief, QcCheck, QcReport
 from .procs import JobLog, StopSignal, child_env, run
 from .render import raise_if_stopped
+from .sound import check, dsp, speech
+from .sound.film import loudness_of
+from .sound.records import Mix, Timeline
 from .store import utcnow
 
 THUMB_W, THUMB_H = 108, 192  # a tenth of the canvas in scenes/lib/style.py
@@ -61,9 +66,10 @@ class Checks:
 
 
 def inspect(
-    settings: Settings, brief: ProductionBrief, video: Path, scratch: Path, log: JobLog, stop: StopSignal
-) -> QcReport:
-    checks = Checks()
+    settings: Settings, brief: ProductionBrief, video: Path, scratch: Path, log: JobLog, stop: StopSignal,
+    sound: tuple[Timeline, Mix] | None = None,
+) -> QcReport:  # fmt: skip
+    checks, heard = Checks(), {}
     size = video.stat().st_size if video.is_file() else 0
     minimum = int(brief.duration_seconds * MIN_BYTES_PER_SECOND)
     checks.add("file_size", size >= minimum, f">= {minimum} bytes", f"{size} bytes")
@@ -74,9 +80,28 @@ def inspect(
         checks.equal("index_at_start", [n for n in top if n in ("moov", "mdat")], ["moov", "mdat"])
         checks.equal("edit_lists", sum(name == "elst" for _, name in boxes), 0)
         _check_pictures(checks, brief, _look(settings, video, scratch, log, stop))
+        if sound:
+            heard = _listen(checks, settings, video, scratch, sound, log, stop)
     return QcReport(
-        job_id=brief.job_id, passed=all(c.passed for c in checks.items), checked_at=utcnow(), checks=checks.items
-    )
+        job_id=brief.job_id, passed=all(c.passed for c in checks.items), checked_at=utcnow(), checks=checks.items,
+        **heard,
+    )  # fmt: skip
+
+
+def _listen(
+    checks: Checks, settings: Settings, video: Path, job_dir: Path, sound: tuple[Timeline, Mix], log: JobLog,
+    stop: StopSignal,
+) -> dict[str, Any]:  # fmt: skip
+    decoded = job_dir / "qc.f32"
+    try:
+        lufs, true_peak = loudness_of(settings, video, decoded, log, stop)
+        film = np.fromfile(decoded, "<f4").reshape(-1, 2).astype(np.float64)
+    finally:
+        decoded.unlink(missing_ok=True)
+    heard = check.listen(*sound, film, dsp.read_wav(speech.folder(job_dir) / "voice.wav"), lufs, true_peak)
+    for name, passed, expected, actual in heard.checks:
+        checks.add(name, passed, expected, actual)
+    return {"warnings": heard.warnings, "lufs": lufs, "true_peak_dbtp": true_peak}
 
 
 def _probe(settings: Settings, video: Path) -> dict[str, Any]:

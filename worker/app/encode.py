@@ -1,4 +1,4 @@
-"""PNG frames, captions and a silent track become one MP4. All arguments are built here."""
+"""PNG frames, captions and the sound, or silence, become one MP4. All arguments are built here."""
 
 from __future__ import annotations
 
@@ -12,6 +12,7 @@ from .procs import JobLog, StopSignal, run
 from .render import raise_if_stopped
 
 AUDIO_RATE = 48_000
+AAC_DELAY = 1024  # samples that the encoder puts first
 # On the 1080 x 1920 canvas of scenes/lib/style.py; libass scales it to the real size.
 _CAPTION_LEFT_PX, _CAPTION_BOTTOM_PX = 120, 1248
 # libass counts a font size from the highest to the lowest letter, which is 1.31 em in Sofia Sans ExtraBold.
@@ -52,8 +53,9 @@ def _plain(text: str) -> str:
 
 
 def ffmpeg_argv(
-    settings: Settings, brief: ProductionBrief, frames_dir: Path, output: Path, *, captions: bool
-) -> list[str]:
+    settings: Settings, brief: ProductionBrief, frames_dir: Path, output: Path, *, captions: bool,
+    sound: Path | None = None,
+) -> list[str]:  # fmt: skip
     frames, fps = brief.total_frames, brief.fps
     filters = [f"ass=filename=captions.ass:fontsdir={settings.fonts_dir}"] if captions else []
     filters += [
@@ -63,12 +65,16 @@ def ffmpeg_argv(
         # The options -color_* alone lose against the sRGB tags of the PNG files.
         "setparams=range=tv:colorspace=bt709:color_primaries=bt709:color_trc=bt709",
     ]
+    # YouTube and Instagram both ask for files without edit lists. Without one, players do not skip what the AAC encoder
+    # puts first, so real sound starts these 21 ms early.
+    early = ["-af", f"atrim=start_sample={AAC_DELAY},asetpts=PTS-STARTPTS,apad"] if sound else []
+    silence = ["-f", "lavfi", "-i", f"anullsrc=channel_layout=stereo:sample_rate={AUDIO_RATE}"]
     return [
         settings.ffmpeg_bin, "-nostdin", "-hide_banner", "-y", "-loglevel", "warning",
         "-framerate", str(fps), "-start_number", "1", "-i", str(frames_dir / "frame_%05d.png"),
-        "-f", "lavfi", "-i", f"anullsrc=channel_layout=stereo:sample_rate={AUDIO_RATE}",
+        *(["-i", str(sound)] if sound else silence),
         "-map", "0:v:0", "-map", "1:a:0",
-        "-vf", ",".join(filters),
+        "-vf", ",".join(filters), *early,
         "-fps_mode", "cfr", "-r", str(fps), "-t", f"{frames / fps:.6f}",
         # YouTube asks for closed groups of half a second and two B-frames; four references keep level 4.
         "-c:v", "libx264", "-preset", "slow", "-refs", "4", "-crf", "17", "-profile:v", "high",
@@ -76,8 +82,6 @@ def ffmpeg_argv(
         "-g", str(fps // 2), "-bf", "2", "-flags", "+cgop",
         "-color_range", "tv", "-colorspace", "bt709", "-color_primaries", "bt709", "-color_trc", "bt709",
         "-c:a", "aac", "-b:a", "128k",
-        # YouTube and Instagram both ask for files without edit lists. Without one, players do not skip the
-        # 1024 samples the AAC encoder puts first: real sound will have to start 21 ms early.
         "-movflags", "+faststart+negative_cts_offsets", "-use_editlist", "0", "-map_metadata", "-1",
         str(output),
     ]  # fmt: skip
@@ -85,7 +89,7 @@ def ffmpeg_argv(
 
 def encode(
     settings: Settings, brief: ProductionBrief, job_dir: Path, frames_dir: Path, cues: list[Cue], log: JobLog,
-    stop: StopSignal,
+    stop: StopSignal, sound: Path | None = None,
 ) -> Path:  # fmt: skip
     burn = brief.burn_captions and bool(cues)
     if burn:
@@ -93,7 +97,7 @@ def encode(
     final = job_dir / "exports" / "final.mp4"
     partial = final.with_name("partial.mp4")
     finished = run(
-        ffmpeg_argv(settings, brief, frames_dir, partial, captions=burn),
+        ffmpeg_argv(settings, brief, frames_dir, partial, captions=burn, sound=sound),
         log=log, source="ffmpeg", timeout_s=settings.encode_timeout_s, stop=stop, cwd=job_dir,
     )  # fmt: skip
     raise_if_stopped(finished)

@@ -25,6 +25,8 @@ class Settings:
     blender_bin: str = "blender"
     ffmpeg_bin: str = "ffmpeg"
     ffprobe_bin: str = "ffprobe"
+    voice_dir: Path = Path("/opt/render-worker/voice")
+    narrator: tuple[str, ...] = ()  # another program that speaks, only for tests
     host: str = "0.0.0.0"  # noqa: S104 - inside the container; the Compose file decides what is published
     port: int = 8000
     max_concurrent_renders: int = 1
@@ -36,6 +38,7 @@ class Settings:
     render_timeout_s: float = 12 * 3600
     stall_timeout_s: float = 600
     encode_timeout_s: float = 1800
+    speech_timeout_s: float = 1200
     min_free_disk_gb: float = 5.0
     max_interruptions: int = 3
     log_level: str = "INFO"
@@ -65,6 +68,7 @@ class Settings:
             blender_bin=env.get("BLENDER_BIN") or cls.blender_bin,
             ffmpeg_bin=env.get("FFMPEG_BIN") or cls.ffmpeg_bin,
             ffprobe_bin=env.get("FFPROBE_BIN") or cls.ffprobe_bin,
+            voice_dir=Path(env.get("VOICE_DIR") or cls.voice_dir).resolve(),
             host=env.get("HOST") or cls.host,
             port=reader.integer("PORT", cls.port, 1, 65535),
             max_concurrent_renders=reader.integer("MAX_CONCURRENT_RENDERS", 1, 1, 4),
@@ -75,6 +79,7 @@ class Settings:
             render_timeout_s=reader.number("RENDER_TIMEOUT_SECONDS", cls.render_timeout_s, 1, 7 * 86400),
             stall_timeout_s=reader.number("STALL_TIMEOUT_SECONDS", cls.stall_timeout_s, 1, 86400),
             encode_timeout_s=reader.number("ENCODE_TIMEOUT_SECONDS", cls.encode_timeout_s, 1, 86400),
+            speech_timeout_s=reader.number("SPEECH_TIMEOUT_SECONDS", cls.speech_timeout_s, 1, 86400),
             min_free_disk_gb=reader.number("MIN_FREE_DISK_GB", cls.min_free_disk_gb, 0, 100_000),
             max_interruptions=reader.integer("MAX_INTERRUPTIONS", cls.max_interruptions, 0, 100),
             log_level=reader.choice("LOG_LEVEL", cls.log_level, ("DEBUG", "INFO", "WARNING", "ERROR")),

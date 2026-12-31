@@ -82,6 +82,13 @@ def test_copies_of_a_pinned_version_agree():
     assert f"/source/blender-{blender}.tar.xz" in (ROOT / "THIRD_PARTY_NOTICES.md").read_text(encoding="utf-8")
 
 
+def test_the_voice_does_not_phone_home():
+    """onnxruntime sends usage data to its maker unless this is set before it loads."""
+    narrator = (ROOT / "worker/app/sound/narrator.py").read_text(encoding="utf-8")
+    assert narrator.index('os.environ["ORT_DISABLE_TELEMETRY"] = "1"') < narrator.index("import onnxruntime")
+    assert "ORT_DISABLE_TELEMETRY=1" in (ROOT / "worker/Dockerfile").read_text(encoding="utf-8")
+
+
 def test_the_settings_of_the_catalog_app_exist():
     """A typing mistake in a variable name would be ignored without a word."""
     template = ROOT / "truenas/ix-dev/community/blender-render-worker/templates/docker-compose.yaml"

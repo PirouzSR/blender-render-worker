@@ -117,6 +117,36 @@ def test_bad_requests(client, small):
     assert client.get("/v1/jobs/x", headers=AUTH).status_code == 422
 
 
+def test_health_says_whether_the_voice_works(client):
+    report = wait_for(lambda: (r := client.get("/health", headers=AUTH).json())["voice"]["state"] != "pending" and r)
+    assert report["voice"] == {"state": "available", "model": "fake voice", "detail": None}
+    assert report["status"] == "ok"
+
+
+def test_without_a_voice_the_worker_still_works(settings, voice):
+    voice.faults(missing=True)
+    worker = Worker(settings)
+    with TestClient(create_app(settings, worker)) as client:
+        report = wait_for(
+            lambda: (r := client.get("/health", headers=AUTH).json())["voice"]["state"] != "pending" and r
+        )
+        assert (report["status"], report["voice"]["state"]) == ("degraded", "unavailable")
+        assert "no model here" in report["voice"]["detail"]
+        assert any("the voice does not work" in problem for problem in report["problems"])
+
+
+def test_signs_that_the_voice_cannot_say_are_refused(client, spoken):
+    spoken["scenes"][0]["narration"] = "Take x^2 at 10:30. That is all."
+    response = client.post("/v1/jobs", json=spoken, headers=AUTH)
+    assert response.status_code == 422
+    detail = response.json()["detail"]
+    assert detail["code"] == "unspeakable_text"
+    assert "scene 1" in detail["message"]
+    assert "^" in detail["message"]
+    silent = spoken | {"audio": {"voice": "none"}}
+    assert client.post("/v1/jobs", json=silent, headers=AUTH).status_code == 202  # nobody has to say it
+
+
 def test_letters_the_font_does_not_have_are_refused(client, small):
     response = client.post("/v1/jobs", json=small | {"script": "Waves \U0001f30a cancel here."}, headers=AUTH)
     assert response.status_code == 422

@@ -8,9 +8,10 @@ import subprocess
 from pathlib import Path
 
 from .config import Settings
-from .models import GpuHealth, ProductionBrief
+from .models import GpuHealth, ProductionBrief, VoiceHealth
 from .procs import JobLog, StopSignal, child_env
 from .render import blender_argv, blender_env, build_plan, run_blender
+from .sound import speech
 
 logger = logging.getLogger("diagnostics")
 
@@ -38,6 +39,7 @@ class Diagnostics:
         self.can_render = True  # until the first test picture says otherwise
         disabled = settings.render_device == "cpu"
         self.gpu = GpuHealth(state="disabled" if disabled else "pending")
+        self.voice = VoiceHealth(state="pending")
 
     def run(self, stop: StopSignal) -> None:
         self.blender_version = _version(self.settings.blender_bin, "--version")
@@ -65,6 +67,12 @@ class Diagnostics:
         if stop.is_set():
             return
         self.can_render = any(works) and self.ffmpeg_version is not None
+        model, error = speech.check(self.settings, JobLog(folder / "worker.log"), stop)
+        if stop.is_set():
+            return
+        self.voice = VoiceHealth(state="unavailable" if error else "available", model=model, detail=error)
+        if error:
+            self.problems.append("the voice does not work: briefs with a narrator fail, all others render")
         logger.info("diagnostics finished", extra={"gpu": self.gpu.model_dump(), "problems": self.problems})
 
     def gpu_worked(self, renderer: str) -> None:

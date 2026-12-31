@@ -18,6 +18,7 @@ from .config import Settings
 from .errors import JobCancelled, JobError, WorkerStopping
 from .models import ProductionBrief, RenderInfo
 from .procs import Finished, JobLog, Stop, StopSignal, run
+from .sound.records import Timeline
 
 Device = Literal["gpu", "cpu"]
 CRASH_RETRIES = 1  # at the same frame
@@ -40,9 +41,15 @@ class Attempt:
         return self.finished.ok and self.done is not None
 
 
-def build_plan(brief: ProductionBrief, settings: Settings) -> dict[str, Any]:
-    """The part of a brief that Blender sees: numbers and on-screen texts, all validated."""
+def build_plan(brief: ProductionBrief, settings: Settings, timeline: Timeline | None = None) -> dict[str, Any]:
+    """The part of a brief that Blender sees: numbers and on-screen texts, all validated. In a film with sound also when
+    the phase changes and wave B comes in, because the picture follows the voice."""
     width, height = brief.resolution
+    timings = (
+        [{"timing": {"glide": s.glide, "join": s.join}} for s in timeline.scenes]
+        if timeline
+        else [{}] * len(brief.scenes)
+    )
     return {
         "width": width,
         "height": height,
@@ -50,8 +57,8 @@ def build_plan(brief: ProductionBrief, settings: Settings) -> dict[str, Any]:
         "seed": brief.seed,
         "fonts_dir": str(settings.fonts_dir),
         "scenes": [
-            {"template": s.template, "first": first, "last": last, "params": s.params.model_dump(mode="json")}
-            for s, (first, last) in zip(brief.scenes, brief.scene_frames(), strict=True)
+            {"template": s.template, "first": first, "last": last, "params": s.params.model_dump(mode="json")} | timing
+            for s, (first, last), timing in zip(brief.scenes, brief.scene_frames(), timings, strict=True)
         ],
     }
 
@@ -153,9 +160,9 @@ class Renderer:
 
     def render(
         self, brief: ProductionBrief, job_dir: Path, log: JobLog, stop: StopSignal,
-        on_progress: Callable[[int], None], warn: Callable[[str], None],
+        on_progress: Callable[[int], None], warn: Callable[[str], None], timeline: Timeline | None = None,
     ) -> RenderInfo:  # fmt: skip
-        plan = build_plan(brief, self.settings)
+        plan = build_plan(brief, self.settings, timeline)
         plan_path = job_dir / "plan.json"
         plan_path.write_text(json.dumps(plan, indent=2) + "\n", encoding="utf-8")
         deadline = time.monotonic() + self.settings.render_timeout_s

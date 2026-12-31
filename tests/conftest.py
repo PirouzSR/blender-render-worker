@@ -141,8 +141,83 @@ def blender(tmp_path: Path) -> FakeBlender:
     return FakeBlender(folder)
 
 
+# Behaves like app/sound/narrator.py. It hums instead of speaking, 0.06 s for every letter. `voice.json` next to it lists
+# what successive runs do wrong.
+_FAKE_NARRATOR = """
+import hashlib, json, pathlib, sys, time
+sys.path.insert(0, {worker!r})
+here = pathlib.Path(__file__).parent
+faults = json.loads((here / "voice.json").read_text())
+if "--check" in sys.argv:
+    if faults.get("missing"): print("no model here"); sys.exit(1)
+    print("VOICE " + json.dumps({{"model": "fake voice"}})); sys.exit(0)
+with (here / "voice.calls").open("a") as calls: calls.write("call\\n")
+fault = (faults.get("runs") or [None]).pop(0)
+(here / "voice.json").write_text(json.dumps(faults))
+if fault == "crash": print("RuntimeError: the model is broken"); sys.exit(1)
+if fault == "hang": time.sleep(300)
+import numpy as np
+from app.sound import dsp
+from app.sound.records import Clip, Speech, SpeechRequest, SpokenScene
+from app.sound.timeline import speed_for
+raw, out = pathlib.Path(sys.argv[1]).read_bytes(), pathlib.Path(sys.argv[2])
+scenes = []
+for scene in SpeechRequest.model_validate_json(raw).scenes:
+    lengths = [faults.get("seconds_per_letter", 0.06) * len(s.caption) for s in scene.sentences]
+    speed, clips = speed_for(scene.shape, lengths), []
+    for i, (sentence, length) in enumerate(zip(scene.sentences, lengths)):
+        t = np.arange(round(length / speed * 48000)) / 48000
+        hum = sum(np.sin(2 * np.pi * f * t) / k for k, f in enumerate((190, 380, 760, 1520, 3040), 1))
+        x = 0.1 * hum * (0.6 + 0.4 * np.sin(2 * np.pi * 4 * t))
+        path = out / f"scene{{scene.scene:02d}}_{{i + 1:02d}}.wav"
+        dsp.write_wav(path, dsp.edges(x, 0.02, 0.03))
+        marks = [len(t) / 48000 * n / len(sentence.marks) for n in range(len(sentence.marks))]
+        clips.append(Clip(file=path.name, sha256=hashlib.sha256(path.read_bytes()).hexdigest(), seconds=len(t) / 48000, marks=marks))
+    scenes.append(SpokenScene(scene=scene.scene, speed=speed, clips=clips))
+    print("SPOKEN", flush=True)
+speech = Speech(request_sha256=hashlib.sha256(raw).hexdigest(), voice="fake voice", scenes=scenes)
+(out / "speech.json").write_text(speech.model_dump_json())
+"""
+
+
+class FakeVoice:
+    def __init__(self, folder: Path) -> None:
+        self.folder = folder
+        self.path = folder / "narrator.py"
+        self.path.write_text(_FAKE_NARRATOR.format(worker=str(ROOT / "worker")), encoding="utf-8")
+        self.faults()
+
+    def faults(self, **faults: object) -> None:
+        (self.folder / "voice.json").write_text(json.dumps(faults), encoding="utf-8")
+
+    @property
+    def calls(self) -> int:
+        path = self.folder / "voice.calls"
+        return len(path.read_text(encoding="utf-8").splitlines()) if path.exists() else 0
+
+
 @pytest.fixture
-def settings(tmp_path: Path, blender: FakeBlender) -> Settings:
+def voice(tmp_path: Path) -> FakeVoice:
+    folder = tmp_path / "voice"
+    folder.mkdir()
+    return FakeVoice(folder)
+
+
+@pytest.fixture
+def spoken(small: dict) -> dict:
+    """The small film with everything that the sound can do: 4 s with a tone and three sentences, then 3 s."""
+    data = copy.deepcopy(small)
+    data |= {"job_id": "spoken-001", "duration_seconds": 10, "audio": {"music": "pulse"}}
+    data["scenes"] = [
+        {"template": "resultant_wave", "duration_seconds": 7, "tone_hz": 1000,
+         "narration": "Wave A is a tone. Now B gets late. It is gone."},
+        {"template": "takeaway", "duration_seconds": 3, "narration": "Only here.", "params": {"caveat": "Only here."}},
+    ]  # fmt: skip
+    return data
+
+
+@pytest.fixture
+def settings(tmp_path: Path, blender: FakeBlender, voice: FakeVoice) -> Settings:
     workspace = tmp_path / "workspace"
     workspace.mkdir()
     return Settings(
@@ -151,6 +226,7 @@ def settings(tmp_path: Path, blender: FakeBlender) -> Settings:
         scenes_dir=ROOT / "scenes",
         fonts_dir=FONTS_DIR,
         blender_bin=str(blender.path),
+        narrator=(sys.executable, str(voice.path)),
         min_free_disk_gb=0,
         stall_timeout_s=30,
     )

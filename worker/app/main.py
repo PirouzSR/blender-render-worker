@@ -17,7 +17,15 @@ from . import __version__
 from .config import Settings
 from .models import JOB_ID_PATTERN, ArtifactManifest, Health, JobManifest, JobSubmission, ProductionBrief
 from .store import CorruptJob, JobNotFound
-from .worker import BriefConflict, DiskFull, QueueFull, TextTooLong, UnsupportedCharacters, Worker
+from .worker import (
+    BriefConflict,
+    DiskFull,
+    QueueFull,
+    TextTooLong,
+    UnspeakableText,
+    UnsupportedCharacters,
+    Worker,
+)
 
 JobIdPath = Annotated[str, Path(pattern=JOB_ID_PATTERN)]
 
@@ -127,6 +135,9 @@ def create_app(settings: Settings, worker: Worker | None = None) -> FastAPI:
             raise _refuse(422, "unsupported_characters", f"the font cannot show these characters: {error}") from None
         except TextTooLong as error:
             raise _refuse(422, "text_too_long", f"this point is too wide for one line, shorten it: {error}") from None
+        except UnspeakableText as error:
+            message = f"the voice does not know how to say this, write it in words: {error}"
+            raise _refuse(422, "unspeakable_text", message) from None
         except QueueFull:
             raise _refuse(429, "queue_full", f"{settings.max_queued_jobs} jobs are already waiting") from None
         except DiskFull:
@@ -183,6 +194,7 @@ def _health(settings: Settings, worker: Worker) -> Health:
         workspace_writable=writable,
         free_disk_gb=None if free is None else round(free, 1),
         gpu=diagnostics.gpu,
+        voice=diagnostics.voice,
         queued_jobs=queued,
         active_jobs=active,
     )
