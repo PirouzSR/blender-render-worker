@@ -24,7 +24,8 @@ your client ── POST /v1/jobs ──▶ worker ──▶ Blender 5.2 LTS ─�
 The way with a card was confirmed on real hardware on 2026-12-30, with version 0.1.0: 206 s for the 28 s example
 in 1080 × 1920, drawn by EEVEE, 0.246 s per frame. Version 0.2.0 has a new look and has not been timed on a card
 yet. There are three scene templates, all about waves, and the sound track is silent. The TrueNAS guide follows
-the source code of TrueNAS and has not been tried on a real system yet.
+the source code of TrueNAS. Its custom app was installed on a real system, with version 0.1.0; the catalog app has
+not been tried yet.
 
 ## Install
 

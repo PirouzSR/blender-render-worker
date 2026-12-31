@@ -45,6 +45,12 @@ def test_picture_summary_tells_lost_frames_from_quiet_ones():
     assert (seen.first_blank, seen.last_blank) == (False, False)
 
 
+def test_lines_of_the_paper_are_empty_and_faint_ink_is_not():
+    paper = picture(235)
+    assert summarize(bytes([235 - 16]) * THUMB_W + paper[THUMB_W:]).longest_blank == 1
+    assert summarize(bytes([235 - 30]) * THUMB_W + paper[THUMB_W:]).longest_blank == 0
+
+
 def test_a_caption_does_not_hide_an_empty_picture():
     for backdrop, caption, lost in ((235, 30, 0), (0, 235, 2)):
         canvas = bytearray(picture(backdrop))

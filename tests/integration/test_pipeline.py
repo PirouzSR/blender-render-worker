@@ -11,7 +11,7 @@ from dataclasses import replace
 import pytest
 from conftest import TOKEN, needs_ffmpeg, wait_for, wait_until_done
 
-from app import store
+from app import __version__, store
 from app.models import JobStatus, ProductionBrief
 from app.procs import JobLog, Stop, StopSignal
 from app.qc import inspect
@@ -419,6 +419,7 @@ def test_killed_worker_resumes_but_not_forever(settings, brief, earlier, status)
     def as_if_killed(manifest):
         manifest.status = JobStatus.VALIDATING
         manifest.interruptions = earlier
+        manifest.worker_version = "0.0.1"
 
     worker.store.update(brief.job_id, as_if_killed)
     worker.start()
@@ -427,5 +428,7 @@ def test_killed_worker_resumes_but_not_forever(settings, brief, earlier, status)
         assert (manifest.status, manifest.interruptions) == (status, earlier + 1)
         if status is JobStatus.FAILED:
             assert manifest.error.code == "interrupted_too_often"
+        else:  # the version that made the film, not the one that took the job
+            assert manifest.worker_version == __version__
     finally:
         worker.stop()

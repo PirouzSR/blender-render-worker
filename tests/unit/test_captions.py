@@ -74,6 +74,13 @@ def test_caption_text_cannot_carry_style_commands(small, bold, text):
         assert event.count("\\") == len(cue.lines) - 1  # only our own line breaks
 
 
+def test_other_spaces_and_hyphens_are_shown_as_the_usual_ones(small, bold):
+    """The font has only those, and a language model likes the others."""
+    small["script"] = "Noise\u2011free at 10\u202f000\u2009Hz and one\u2010off."
+    assert bold.missing([small["script"]]) == []
+    assert text_of(build_cues(ProductionBrief.model_validate(small), bold)) == "Noise-free at 10 000 Hz and one-off."
+
+
 def test_missing_letters_are_named(bold):
     assert bold.missing(["Plain text, 180\u00b0", "\u03bb = 3.4 m"]) == []
     assert bold.missing(["a\x00b\ufeff\u200b"]) == ["\x00", "\u200b", "\ufeff"]

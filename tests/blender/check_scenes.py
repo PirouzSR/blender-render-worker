@@ -8,6 +8,8 @@ Every check of scenes/lib/audit.py has to catch the fault it exists for.
 
 import copy
 import json
+import random
+import subprocess
 import sys
 import tempfile
 import time
@@ -20,7 +22,7 @@ import bpy
 
 import render
 from lib import audit, nodes, style
-from lib.stage import SceneError, key
+from lib.stage import FADE_S, SceneError, key
 from templates import common, takeaway, wave_pair
 
 FONTS = "/opt/render-worker/fonts"
@@ -39,6 +41,17 @@ WAVES = {
 }  # fmt: skip
 for _scene in PLAN["scenes"][:2]:
     _scene["params"] |= WAVES
+CHANGES = "wave_pair", "takeaway", "takeaway"  # those with the longest empty stretch
+LONGEST_BLANK = """
+import sys
+from pathlib import Path
+from app import qc
+from app.config import Settings
+from app.procs import JobLog, StopSignal
+folder, fps = Path(sys.argv[1]), int(sys.argv[2])
+seen = qc._look(Settings(api_token="x" * 32), folder / "%d.png", folder, JobLog(folder / "log"), StopSignal())
+print(seen.longest_blank, round(qc.MAX_BLANK_S * fps))
+"""
 
 
 def fresh(plan=PLAN):
@@ -159,6 +172,34 @@ def hatching_holds_for_every_wave_a_brief_can_ask_for():
     assert max(h["max_error_px"] for h in report["hatching"]) < 0.4, report["hatching"]
 
 
+def hatching_error_on_every_frame(template, frames, fps=30, **params):
+    """The audit looks at a few frames of a scene. A line that only touches its curve does so for a moment."""
+    params = WAVES | {"headline": "Waves"} | params
+    stage = fresh(PLAN | {"fps": fps, "scenes": [{"template": template, "first": 1, "last": frames, "params": params}]})
+    audit.run(stage)
+    usual, audit._samples = audit._samples, lambda first, last: list(range(first, last + 1))
+    try:
+        return max(h["max_error_px"] for h in audit.run(stage)["hatching"])
+    finally:
+        audit._samples = usual
+
+
+def hatching_holds_where_a_line_only_touches_the_curve():
+    assert hatching_error_on_every_frame("wave_pair", 180, amplitude_b=1.0, cycles_visible=3.0) < 0.4
+
+
+def hatching_holds_for_random_waves():
+    chance = random.Random(1)
+    for i in range(30):
+        params = {
+            "amplitude_a": chance.uniform(0.1, 1), "amplitude_b": chance.uniform(0.1, 1),
+            "cycles_visible": chance.uniform(1, 4), "cycles_per_second": chance.uniform(0, 1),
+            "phase_start_deg": chance.uniform(-360, 360), "phase_end_deg": chance.uniform(-360, 360),
+        }  # fmt: skip
+        error = hatching_error_on_every_frame(("wave_pair", "resultant_wave")[i % 2], 60, **params)
+        assert error < 0.4, (error, params)
+
+
 def text_outside():
     stage = fresh()
     text(stage).obj.location.x += 6
@@ -192,6 +233,19 @@ def ordinary_texts_fit():
             scene["params"]["headline"] = headline
         plan["scenes"][2]["params"] |= {"points": points, "caveat": caveat}
         audit.run(fresh(plan))
+
+
+def letters_the_font_lacks_are_replaced():
+    """Narrow spaces and the no-break hyphen, which language models like, would be drawn as empty boxes."""
+    plan = copy.deepcopy(PLAN)
+    plan["scenes"][2]["params"] = {
+        "headline": "Noise\u2011free at 20\u202f\u00b0C", "points": ["10\u202f000\u2009Hz", "5\u00a0% of all"],
+        "caveat": "One\u2003two\u2010three",
+    }  # fmt: skip
+    drawn = {item.obj.data.body.replace("\n", " ") for item in fresh(plan).items if item.obj.type == "FONT"}
+    # U+00A0, which the font has, keeps a number together with its unit.
+    expected = {"Noise-free at 20\u00a0\u00b0C", "10\u00a0000\u00a0Hz", "5\u00a0% of all", "One two-three"}
+    assert drawn >= expected, drawn
 
 
 def room_for_a_point_is_what_the_worker_checks():
@@ -242,6 +296,31 @@ def both_engines_draw_the_same():
     assert far < 0.01, far
 
 
+def a_change_of_scene_is_no_empty_picture():
+    """Both scenes fade through bare paper. The worker's quality check, which runs outside Blender, has to accept it."""
+    for fps in (24, 25, 30, 50, 60):
+        scenes = []
+        for i, template in enumerate(CHANGES):
+            params = next(scene["params"] for scene in PLAN["scenes"] if scene["template"] == template)
+            scenes.append({"template": template, "first": 4 * fps * i + 1, "last": 4 * fps * (i + 1), "params": params})
+        stage = fresh(PLAN | {"fps": fps, "scenes": scenes})
+        render.configure(stage, "cpu", 0)
+        fade = round(FADE_S * fps)
+        with tempfile.TemporaryDirectory() as name:
+            folder = Path(name)
+            for last in (scene["last"] for scene in scenes[:-1]):
+                render.render(stage, folder, last - fade, last + fade + 1)
+            for i, path in enumerate(sorted(folder.glob("frame_*.png"))):
+                path.rename(folder / f"{i}.png")
+            result = subprocess.run(
+                ["python", "-c", LONGEST_BLANK, name, str(fps)], capture_output=True, text=True, check=True,
+                cwd=ROOT / "worker",  # this app and not the one of the image
+            )  # fmt: skip
+        longest, allowed = map(int, result.stdout.split())
+        print(f"{fps} fps: {longest} empty pictures in a row, {allowed} allowed")
+        assert 0 < longest < allowed, (fps, longest, allowed)
+
+
 def finished_frames_are_kept_and_broken_ones_redone():
     with tempfile.TemporaryDirectory() as name:
         folder = Path(name)
@@ -267,7 +346,8 @@ def empty_picture_is_noticed():
 CHECKS = [
     good_scene_passes, wrong_amplitude, curve_that_ignores_the_phase, hatching_is_missing, hatching_slides_over_the_paper,
     hatching_crosses_its_curve, hatching_leans_the_wrong_way, hatching_tells_a_from_b, hatching_leaves_a_text_free,
-    hatching_holds_for_every_wave_a_brief_can_ask_for, text_outside, text_on_text, tiny_text,
+    hatching_holds_for_every_wave_a_brief_can_ask_for, hatching_holds_where_a_line_only_touches_the_curve,
+    hatching_holds_for_random_waves, letters_the_font_lacks_are_replaced, a_change_of_scene_is_no_empty_picture, text_outside, text_on_text, tiny_text,
     text_that_cannot_fit, ordinary_texts_fit, room_for_a_point_is_what_the_worker_checks, no_graphics_card, finished_frames_are_kept_and_broken_ones_redone, empty_picture_is_noticed,
     both_engines_draw_the_same,
 ]  # fmt: skip

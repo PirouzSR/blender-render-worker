@@ -11,6 +11,11 @@ from fontTools.ttLib import TTFont
 REGULAR, BOLD = "SofiaSans-SemiBold.ttf", "SofiaSans-ExtraBold.ttf"
 
 
+def plain(text: str) -> str:
+    """As it is drawn, see _plain() in scenes/lib/stage.py: the font has one kind of hyphen and no narrow spaces."""
+    return " ".join(text.split()).translate({0x2010: "-", 0x2011: "-"})
+
+
 class Font:
     def __init__(self, path: Path) -> None:
         font = TTFont(path, lazy=True)
@@ -25,4 +30,4 @@ class Font:
         return sum(self._width.get(c, self._units) for c in text) * em / self._units
 
     def missing(self, texts: Iterable[str]) -> list[str]:
-        return sorted({c for text in texts for c in text if not c.isspace() and c not in self._width})
+        return sorted({c for text in texts for c in plain(text) if c not in self._width})

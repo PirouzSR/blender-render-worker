@@ -12,7 +12,8 @@ So there are two ways to run the worker:
 | Install the update | one click, or [automatically](#update-automatically) | the same |
 
 This guide describes the custom app. Its TrueNAS facts come from the source code of TrueNAS 25.04, 25.10 and 27.0,
-checked on 2026-12-29. The steps have not been tried on a real TrueNAS system yet.
+checked on 2026-12-29. The custom app was installed on a real TrueNAS system, with version 0.1.0; not every step
+below was checked there.
 
 ## 1. Prepare
 

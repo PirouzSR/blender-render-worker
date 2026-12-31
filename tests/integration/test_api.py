@@ -153,6 +153,11 @@ def test_point_that_cannot_fit_is_refused_at_once(client, small):
     assert (response.status_code, response.json()["detail"]["code"]) == (422, "text_too_long")
 
 
+def test_narrow_spaces_take_no_more_room_than_normal_ones(client, small):
+    small["scenes"][1]["params"] = {"points": ["1\u202f000\u202f000\u202f000 waves here"]}
+    assert client.post("/v1/jobs", json=small, headers=AUTH).status_code == 202
+
+
 def test_health_reports_a_workspace_that_is_gone(client, settings):
     moved = settings.workspace_root.rename(settings.workspace_root.with_name("moved"))
     try:

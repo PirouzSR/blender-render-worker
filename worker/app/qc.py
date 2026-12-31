@@ -23,9 +23,9 @@ from .store import utcnow
 THUMB_W, THUMB_H = 108, 192  # a tenth of the canvas in scenes/lib/style.py
 # Burned-in captions are there on an empty picture too, so their rows do not count.
 CAPTION_ROWS = (1090 // 10, 1260 // 10)
-# Between the brightest and the darkest spot of a small grey copy. The bare paper with its lines has up to 16, a lone
-# axis less than 40, texts and curves about 200.
-BLANK_CONTRAST = 40
+# Between the brightest and the darkest spot of a small grey copy. The bare paper with its lines has up to 16, texts and
+# curves about 200. Ink on paper gets faint early in a fade: at 40, some changes of scene took longer than MAX_BLANK_S.
+BLANK_CONTRAST = 24
 # Blender 5.2 can lose a frame on NVIDIA cards without an error (its issue 168596), which leaves plain black.
 LOST_LUMA = 10
 MIN_CHANGE = 16  # the encoder alone makes up to 5 out of a frozen picture, slow waves over 100

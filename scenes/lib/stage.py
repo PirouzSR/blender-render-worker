@@ -245,10 +245,8 @@ class Stage:
             left, right = _ink(obj)
             return right - min(left, 0.0)  # from the start of the line, where the audit measures too
 
-        # A number stays on the same line as its unit.
-        words = re.sub(r"(?<=\d)\s+(?=[^\W\d]{1,3}\b)", "\u00a0", body).split(" ")
         lines: list[str] = []
-        for word in filter(None, words):
+        for word in _plain(body).split(" "):
             if lines and width(f"{lines[-1]} {word}") <= limit:
                 lines[-1] += f" {word}"
             elif width(word) <= limit:
@@ -273,6 +271,13 @@ class Stage:
         key(obj, "color", 3, points)
         hidden = [(first, 0.0), (last + 1, 1.0)]
         key(obj, "hide_render", 0, ([(1, 1.0)] if first > 1 else []) + hidden, constant=True)
+
+
+def _plain(body: str) -> str:
+    """The font has one kind of hyphen and no narrow spaces; Blender would draw boxes for them. A number keeps its
+    groups of three digits and a short unit on the same line, held by the no-break space, which the font has."""
+    text = " ".join(body.split()).translate({0x2010: "-", 0x2011: "-"})
+    return re.sub(r"(?<=\d) (?=\d{3}(?!\d)|[^\W\d]{1,3}\b|[\u00b0%])", "\u00a0", text)
 
 
 def _ink(obj: bpy.types.Object) -> tuple[float, float]:

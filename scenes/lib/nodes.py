@@ -153,11 +153,15 @@ def hatching(
     low, high = joint(piece), joint(tree.math("ADD", piece, 1.0))
     (low_room, _), (high_room, _) = room(low), room(high)
     drop = tree.math("LESS_THAN", tree.math("MAXIMUM", low_room, high_room), 0.0)
-    # The crossing: a straight line between both ends finds it nearly, one step of Newton's method exactly.
+    # The crossing: a straight line between both ends finds it nearly, one step of Newton's method exactly. Only where
+    # the line just touches the curve does that step jump away; the first guess, less than 0.4 px off, is better there.
     share = tree.math("DIVIDE", low_room, tree.math("SUBTRACT", low_room, high_room))
     guess = tree.math("ADD", low, tree.math("MULTIPLY", tree.math("SUBTRACT", high, low), share))
-    crossing = tree.math("SUBTRACT", guess, tree.math("DIVIDE", *room(guess)))
-    crossing = tree.math("MINIMUM", tree.math("MAXIMUM", crossing, low), high)
+    guess_room, change = room(guess)
+    step = tree.math("SUBTRACT", guess, tree.math("DIVIDE", guess_room, change))
+    step = tree.math("MINIMUM", tree.math("MAXIMUM", step, low), high)
+    nearer = tree.math("LESS_THAN", tree.math("ABSOLUTE", room(step)[0]), tree.math("ABSOLUTE", guess_room))
+    crossing = tree.choose(nearer, step, guess)
     low, high = (
         tree.choose(tree.math("LESS_THAN", distance, 0.0), crossing, z)
         for z, distance in ((low, low_room), (high, high_room))

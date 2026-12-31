@@ -10,12 +10,13 @@ import time
 from collections import deque
 from pathlib import Path
 
+from . import __version__
 from .captions import build_cues, slowest_reading_speed, to_srt
 from .config import Settings
 from .diagnostics import Diagnostics
 from .encode import encode
 from .errors import JobCancelled, JobError, WorkerStopping
-from .fonts import BOLD, REGULAR, Font
+from .fonts import BOLD, REGULAR, Font, plain
 from .models import (
     Artifact,
     ErrorInfo,
@@ -141,7 +142,7 @@ class Worker:
             if missing := sorted({c for font in self._fonts for c in font.missing(brief.texts())}):
                 raise UnsupportedCharacters(", ".join(f"{c} (U+{ord(c):04X})" for c in missing[:20]))
             for point in brief.points():
-                if self._fonts[0].width(point, POINT_MIN_EM_PX) > POINT_WIDTH_PX:
+                if self._fonts[0].width(plain(point), POINT_MIN_EM_PX) > POINT_WIDTH_PX:
                     raise TextTooLong(point)
             if len(self._queue) >= self.settings.max_queued_jobs:
                 raise QueueFull
@@ -309,6 +310,7 @@ class Worker:
         def change(manifest: JobManifest) -> None:
             manifest.status = status
             manifest.started_at = manifest.started_at or utcnow()
+            manifest.worker_version = __version__  # an update may have interrupted the job
 
         self.store.update(job_id, change)
 

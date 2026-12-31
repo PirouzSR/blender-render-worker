@@ -24,7 +24,7 @@ is missing or wrong. On the paths of a job: 404 `job_not_found`, and 500 `job_st
 | `approval.state` is not `approved` | 403 `not_approved` |
 | The brief breaks a rule of the schema | 422 `invalid_request`, names the fields |
 | A point of a `takeaway` is too wide for its line | 422 `text_too_long` |
-| Characters the font does not have, such as emoji | 422 `unsupported_characters` |
+| Characters the font does not have, such as emoji, ⁻ or ′ | 422 `unsupported_characters` |
 | Body over 256 KB | 413 `payload_too_large` |
 | Too many jobs waiting | 429 `queue_full` |
 | Disk nearly full | 507 `disk_full` |
@@ -47,7 +47,7 @@ its logs stays.
 | Template | Parameters (all optional) |
 |---|---|
 | `wave_pair` | `headline`, `amplitude_a`, `amplitude_b` (0.1–1), `cycles_visible` (1–4), `cycles_per_second` (0–1), `phase_start_deg`, `phase_end_deg` |
-| `resultant_wave` | the same; also draws the sum and its amplitude |
+| `resultant_wave` | the same; also draws the sum and its amplitude. Below about 0.35 the line of a wave covers its hatching |
 | `takeaway` | `headline`, `points` (1–4), `caveat` |
 
 In a `takeaway` the points arrive one after the other and the caveat comes last. Plan about 6 s for three points

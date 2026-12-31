@@ -5,7 +5,7 @@ from __future__ import annotations
 import re
 from dataclasses import dataclass
 
-from .fonts import Font
+from .fonts import Font, plain
 from .models import ProductionBrief
 
 CAPTION_EM_PX = 56
@@ -52,7 +52,7 @@ def _cues_for(text: str, start: float, end: float, font: Font) -> list[Cue]:
 def _blocks(text: str, font: Font) -> list[tuple[str, ...]]:
     """Blocks of at most two short lines that do not run across the end of a sentence."""
     blocks: list[tuple[str, ...]] = []
-    for sentence in _SENTENCE_END.split(" ".join(text.split())):
+    for sentence in _SENTENCE_END.split(plain(text)):
         lines = _wrap(sentence, font)
         blocks.extend(_balance(lines[i : i + MAX_LINES], font) for i in range(0, len(lines), MAX_LINES))
     return blocks
