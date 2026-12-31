@@ -1,0 +1,57 @@
+{
+  "job_id": "tone-001",
+  "topic": "Two tones that cancel",
+  "audience": "Curious viewers without a physics background",
+  "learning_objective": "Two equal tones that are half a wave apart add up to silence.",
+  "duration_seconds": 17,
+  "aspect_ratio": "9:16",
+  "resolution": [1080, 1920],
+  "fps": 30,
+  "script": "One tone. Now the same tone again. Shift the second one by half a wave. Both still play, and nothing is left.",
+  "scenes": [
+    {
+      "template": "resultant_wave",
+      "duration_seconds": 11,
+      "tone_hz": 440,
+      "narration": "Here is a tone of 440 Hz, and then the same tone again. Now shift the second one by half a wave. Both still play, and nothing is left.",
+      "params": {
+        "headline": "Two tones, one silence",
+        "amplitude_a": 1.0,
+        "amplitude_b": 1.0,
+        "phase_start_deg": 0,
+        "phase_end_deg": 180
+      }
+    },
+    {
+      "template": "takeaway",
+      "duration_seconds": 6,
+      "narration": "They must be equal, and exactly opposite. In a room, that works only near one spot.",
+      "params": {
+        "headline": "Silence needs",
+        "points": ["Same frequency", "Equal loudness", "Half a wave apart"],
+        "caveat": "In a room, only near one spot."
+      }
+    }
+  ],
+  "audio": {
+    "voice": "narrator",
+    "music": "auto",
+    "effects": true,
+    "pronunciations": []
+  },
+  "sources": ["https://openstax.org/books/university-physics-volume-1/pages/16-5-interference-of-waves"],
+  "approval": {
+    "state": "approved",
+    "approved_by": "example file, not a real approval"
+  },
+  "claims": [
+    {
+      "claim": "Two equal sine waves that differ only by the phase phi add up to a sine wave of amplitude 2A|cos(phi/2)|: double height in phase, zero at 180 degrees.",
+      "sources": ["https://openstax.org/books/university-physics-volume-1/pages/16-5-interference-of-waves"]
+    }
+  ],
+  "acceptance_criteria": [
+    "Captions and labels are readable on a phone.",
+    "The tone grows when the second wave comes in and is gone at a phase shift of 180 degrees."
+  ]
+}

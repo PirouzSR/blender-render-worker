@@ -28,6 +28,13 @@ def test_schemas_are_up_to_date():
     assert result.returncode == 0, result.stdout
 
 
+def test_the_example_with_sound_is_a_good_brief():
+    brief = ProductionBrief.model_validate_json((ROOT / "examples/tone_job.json").read_text(encoding="utf-8"))
+    assert brief.narrated
+    assert brief.approved
+    assert brief.scenes[0].tone_hz == 440
+
+
 def test_brief_without_optional_fields_is_accepted():
     """Scenes without parameters or narration take their defaults."""
     brief = ProductionBrief.model_validate(
@@ -119,6 +126,15 @@ def assets(tmp_path):
 
 def test_real_assets_are_in_order():
     assert problems(ROOT / "assets") == []
+
+
+def test_what_the_image_downloads_is_what_the_manifest_lists():
+    entries = json.loads((ROOT / "assets/manifest.json").read_text(encoding="utf-8"))["assets"]
+    dockerfile = (ROOT / "worker/Dockerfile").read_text(encoding="utf-8")
+    files = [file for entry in entries if entry["stored"] == "image" for file in entry["files"]]
+    assert files
+    for file in files:
+        assert re.search(rf"sha256:{file['sha256']} (.*\n)?.*/{re.escape(file['path'])} ", dockerfile), file["path"]
 
 
 def test_good_entry(assets):

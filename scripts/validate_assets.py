@@ -30,7 +30,7 @@ class Asset(BaseModel):
     id: Annotated[str, Field(pattern=r"^[a-z0-9-]+$")]
     name: Text
     version: Text
-    kind: Literal["font", "image", "model", "texture", "audio"]
+    kind: Literal["font", "image", "model", "texture", "audio", "voice"]
     author: Text
     source_url: HttpUrl
     licence: Text

@@ -388,9 +388,7 @@ class AudioInfo(Strict):
 
 
 class Artifact(Strict):
-    kind: Literal[
-        "video", "thumbnail", "captions", "sound", "timeline", "qc_report", "layout_report", "blend", "brief", "log"
-    ]
+    kind: Literal["video", "thumbnail", "captions", "timeline", "qc_report", "layout_report", "blend", "brief", "log"]
     path: str = Field(description="Relative to the workspace")
     size_bytes: int
     sha256: str

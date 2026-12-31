@@ -1,7 +1,8 @@
 # Assets
 
-Everything on screen is drawn by the code in `scenes/`; the only outside asset so far is the font Sofia Sans in
-`fonts/`, which `worker/Dockerfile` copies into the image together with its licence.
+Everything on screen is drawn by the code in `scenes/`, and music, tones and effects are calculated by the code in
+`worker/app/sound/`. Only two things come from outside: the font Sofia Sans in `fonts/`, and the voice, which
+`worker/Dockerfile` downloads. Both lie in the image together with their licences.
 
 Rules:
 
