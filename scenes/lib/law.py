@@ -12,6 +12,10 @@ import math
 
 TAU = math.tau
 
+# Shares of a scene. app/sound/timeline.py knows them too, so that a sound comes with what it belongs to.
+HOLD = 0.22  # the phase rests so long before and after it glides
+POINT_FIRST, POINT_STEP, CAVEAT_EXTRA = 0.06, 0.10, 0.12  # arrival of the points and of the caveat behind them
+
 
 def displacement(amplitude: float, theta: float, phi: float = 0.0) -> float:
     return amplitude * math.sin(theta + phi)
@@ -36,3 +40,8 @@ def phase_deg(progress: float, start: float, end: float, hold_in: float, hold_ou
     """Phase difference over a scene: rest, glide, rest. All arguments but the angles are shares of the scene."""
     glide = 1.0 - hold_in - hold_out
     return start + (end - start) * smooth((progress - hold_in) / glide)
+
+
+def part_done(seconds: float, span: tuple[float, float]) -> float:
+    """0 before the span, 1 after it, smooth in between. The sound follows the same line, see app/sound/tones.py."""
+    return smooth((seconds - span[0]) / (span[1] - span[0]))

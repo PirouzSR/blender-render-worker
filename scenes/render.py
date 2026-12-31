@@ -53,7 +53,7 @@ def build(plan: dict) -> Stage:
     )  # fmt: skip
     backdrop(stage)
     for number, scene in enumerate(plan["scenes"], 1):
-        segment = stage.segment(f"{number:02}_{scene['template']}", scene["first"], scene["last"])
+        segment = stage.segment(f"{number:02}_{scene['template']}", scene["first"], scene["last"], scene.get("timing"))
         TEMPLATES[scene["template"]](stage, segment, scene["params"])
     return stage
 

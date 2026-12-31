@@ -56,12 +56,13 @@ class Tree:
         self.feed(node.inputs[0], vector)
         return node.outputs
 
-    def clock(self, control: bpy.types.Object) -> tuple[Any, Any]:
-        """(wt, phi) in radians from the control object of the scene, the single source of time."""
+    def clock(self, control: bpy.types.Object) -> tuple[Any, Any, Any]:
+        """(wt, phi) in radians and the share of wave B from the control object of the scene, the single source of
+        time. The share is only set in a scene in which B comes in."""
         node = self.node("GeometryNodeObjectInfo", transform_space="ORIGINAL")
         node.inputs["Object"].default_value = control
-        x, y, _ = self.split(node.outputs["Location"])
-        return x, y
+        x, y, z = self.split(node.outputs["Location"])
+        return x, y, z
 
     def grid(self, width: float, columns: int, height: float = 1.0, rows: int = 2) -> tuple[Any, Any, Any]:
         """A sheet of quads. Returns the mesh, x along it, and v across it: -0.5 or +0.5 for a strip."""
@@ -87,25 +88,31 @@ class Tree:
         self.feed(output.inputs[0], paint.outputs[0])
         return self.group
 
-    def wave(self, x: Any, control: bpy.types.Object, a: float, b: float, k: float) -> tuple[Any, Any]:
-        """Height and slope of a sin(kx - wt) + b sin(kx - wt + phi), as in law.superposition."""
-        wt, phi = self.clock(control)
+    def wave(
+        self, x: Any, control: bpy.types.Object, a: float, b: float, k: float, joins: bool = False
+    ) -> tuple[Any, Any]:
+        """Height and slope of a sin(kx - wt) + b sin(kx - wt + phi), as in law.superposition. With `joins` b is
+        multiplied with the share of wave B."""
+        wt, phi, share = self.clock(control)
         theta = self.math("SUBTRACT", self.math("MULTIPLY", x, k), wt)
         shifted = self.math("ADD", theta, phi)
 
         def total(function: str, scale: float) -> Any:
             first = self.math("MULTIPLY", self.math(function, theta), a * scale)
-            second = self.math("MULTIPLY", self.math(function, shifted), b * scale)
+            strength = self.math("MULTIPLY", share, b * scale) if joins else b * scale
+            second = self.math("MULTIPLY", self.math(function, shifted), strength)
             return self.math("ADD", first, second)
 
         return total("SINE", 1.0), total("COSINE", k)
 
 
-def ribbon(name: str, control, material, *, width: float, a: float, b: float, k: float, thickness: float):
+def ribbon(
+    name: str, control, material, *, width: float, a: float, b: float, k: float, thickness: float, joins: bool = False
+):
     """The curve as a flat band of constant thickness, measured across the curve."""
     tree = Tree(name)
     mesh, x, v = tree.grid(width, RIBBON_COLUMNS)
-    height, slope = tree.wave(x, control, a, b, k)
+    height, slope = tree.wave(x, control, a, b, k, joins)
     length = tree.math("SQRT", tree.math("ADD", tree.math("MULTIPLY", slope, slope), 1.0))
     offset = tree.math("DIVIDE", tree.math("MULTIPLY", v, thickness), length)
     shift_x = tree.math("MULTIPLY", tree.math("MULTIPLY", offset, slope), -1.0)
@@ -116,7 +123,7 @@ def ribbon(name: str, control, material, *, width: float, a: float, b: float, k:
 
 def hatching(
     name: str, control, material, *, width: float, a: float, b: float, k: float, pitch: float, thickness: float,
-    slant: int, clear: Iterable[Box] = (),
+    slant: int, clear: Iterable[Box] = (), joins: bool = False,
 ):  # fmt: skip
     """Lines at 45 degrees between the curve and its axis. They stand still: the curve covers and uncovers them.
 
@@ -146,7 +153,7 @@ def hatching(
 
     def room(z: Any) -> tuple[Any, Any]:
         """Distance from the line to the curve, seen from the axis and negative beyond the curve, and its slope."""
-        height, slope = tree.wave(along(z), control, a, b, k)
+        height, slope = tree.wave(along(z), control, a, b, k, joins)
         change = tree.math("SUBTRACT", tree.math("MULTIPLY", slope, slant), 1.0)
         return tree.math("MULTIPLY", tree.math("SUBTRACT", height, z), above), tree.math("MULTIPLY", change, above)
 
@@ -193,13 +200,13 @@ def hatching(
     return tree.finish(tree.place(delete.outputs[0], corner), material)
 
 
-def rider(name: str, control, material, *, x: float, a: float, b: float, k: float, radius: float):
+def rider(name: str, control, material, *, x: float, a: float, b: float, k: float, radius: float, joins: bool = False):
     """A dot that stays at one place and moves up and down with the curve."""
     tree = Tree(name)
     circle = tree.node("GeometryNodeMeshCircle", fill_type="NGON")
     tree.feed(circle.inputs["Vertices"], 48)
     tree.feed(circle.inputs["Radius"], radius)
-    height, _ = tree.wave(x, control, a, b, k)
+    height, _ = tree.wave(x, control, a, b, k, joins)
     px, py, _ = tree.split(tree.node("GeometryNodeInputPosition").outputs[0])
     return tree.finish(
         tree.place(circle.outputs["Mesh"], tree.xyz(tree.math("ADD", px, x), 0.0, tree.math("ADD", py, height))),
@@ -231,17 +238,24 @@ def _number(tree: Tree, value: Any, decimals: int, before: str, after: str, size
 
 def phase_readout(name: str, control, material, *, size: float, font, before: str = "", after: str = "°"):
     tree = Tree(name)
-    _, phi = tree.clock(control)
+    _, phi, _ = tree.clock(control)
     # Rounded here, and zero added, because -0.4 would otherwise be written as "-0".
     degrees = tree.math("ADD", tree.math("ROUND", tree.math("DEGREES", phi)), 0.0)
     return tree.finish(_number(tree, degrees, 0, before, after, size, font), material)
 
 
-def amplitude_readout(name: str, control, material, *, a: float, b: float, size: float, font, before: str = ""):
+def amplitude_readout(
+    name: str, control, material, *, a: float, b: float, size: float, font, before: str = "", joins: bool = False
+):
     """sqrt(a^2 + b^2 + 2ab cos phi), as in law.resultant_amplitude."""
     tree = Tree(name)
-    _, phi = tree.clock(control)
-    square = tree.math("ADD", tree.math("MULTIPLY", tree.math("COSINE", phi), 2 * a * b), a * a + b * b)
+    _, phi, share = tree.clock(control)
+    if joins:
+        b_now = tree.math("MULTIPLY", share, b)
+        both = tree.math("MULTIPLY", tree.math("COSINE", phi), tree.math("MULTIPLY", b_now, 2 * a))
+        square = tree.math("ADD", both, tree.math("ADD", tree.math("MULTIPLY", b_now, b_now), a * a))
+    else:
+        square = tree.math("ADD", tree.math("MULTIPLY", tree.math("COSINE", phi), 2 * a * b), a * a + b * b)
     amplitude = tree.math("SQRT", tree.math("MAXIMUM", square, 0.0))
     return tree.finish(_number(tree, amplitude, 2, before, "", size, font), material)
 

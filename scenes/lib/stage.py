@@ -11,7 +11,7 @@ from typing import Any
 
 import bpy
 
-from . import style
+from . import law, style
 from .style import CANVAS_H, CANVAS_W, PX
 
 FADE_S = 0.35
@@ -50,6 +50,10 @@ class Curve:
     k: float
     hatching: bpy.types.Object | None = None
     slant: int = 0
+    joins: bool = False  # b grows from nothing while wave B comes in
+
+    def b_at(self, frame: int) -> float:
+        return self.b * self.segment.share_of_b(frame) if self.joins else self.b
 
 
 @dataclass(slots=True)
@@ -62,6 +66,22 @@ class Segment:
     control: bpy.types.Object
     wt: Callable[[int], float] = field(default=lambda _frame: 0.0)
     phi: Callable[[int], float] = field(default=lambda _frame: 0.0)
+    # Seconds after the start of the scene, only in a film with sound: the picture then follows the voice.
+    timed: bool = False
+    glide: tuple[float, float] | None = None  # the phase changes
+    join: tuple[float, float] | None = None  # wave B comes in; until then only A is there
+
+    @property
+    def b_first(self) -> int:
+        """First frame with wave B."""
+        return self.first if self.join is None else self.first + math.ceil(self.join[0] * self.fps - 1e-6)
+
+    @property
+    def b_whole(self) -> int:
+        return self.first if self.join is None else self.first + math.ceil(self.join[1] * self.fps - 1e-6)
+
+    def share_of_b(self, frame: int) -> float:
+        return 1.0 if self.join is None else law.part_done(self.seconds(frame), self.join)
 
     @property
     def frames(self) -> int:
@@ -139,10 +159,11 @@ class Stage:
 
     # --- objects --------------------------------------------------------------------------------
 
-    def segment(self, name: str, first: int, last: int) -> Segment:
+    def segment(self, name: str, first: int, last: int, timing: dict[str, Any] | None = None) -> Segment:
         control = bpy.data.objects.new(f"CTRL_{name}", None)
         self.scene.collection.objects.link(control)
-        return Segment(first, last, self.fps, control)
+        times = {part: tuple(span) for part, span in (timing or {}).items() if span}
+        return Segment(first, last, self.fps, control, timed=timing is not None, **times)
 
     def drive(self, segment: Segment, wt: Callable[[int], float], phi: Callable[[int], float]) -> None:
         """Key the control object on every frame. Everything that moves in the segment reads it."""
@@ -150,6 +171,8 @@ class Stage:
         frames = range(segment.first, segment.last + 1)
         key(segment.control, "location", 0, [(f, wt(f)) for f in frames])
         key(segment.control, "location", 1, [(f, phi(f)) for f in frames])
+        if segment.join:
+            key(segment.control, "location", 2, [(f, segment.share_of_b(f)) for f in frames])
 
     def add(
         self, name: str, data: Any, *, x: float, y: float, depth: float, color: str, first: int, last: int,

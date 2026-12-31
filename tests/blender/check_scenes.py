@@ -8,6 +8,7 @@ Every check of scenes/lib/audit.py has to catch the fault it exists for.
 
 import copy
 import json
+import math
 import random
 import subprocess
 import sys
@@ -200,6 +201,64 @@ def hatching_holds_for_random_waves():
         assert error < 0.4, (error, params)
 
 
+def timed(join=(0.75, 1.15), glide=(1.4, 2.5)):
+    """Both wave scenes as in a film with sound: B comes in after a moment and the phase follows the voice."""
+    timing = {"join": join, "glide": glide}
+    scenes = [
+        {"template": template, "first": 96 * i + 1, "last": 96 * i + 96, "timing": timing,
+         "params": WAVES | {"headline": "Waves", "phase_start_deg": 180.0, "phase_end_deg": 216.0}}
+        for i, template in enumerate(("wave_pair", "resultant_wave"))
+    ]  # fmt: skip
+    return fresh(PLAN | {"scenes": scenes})
+
+
+def a_film_with_sound_follows_its_times():
+    stage = timed()
+    report = audit.run(stage)
+    assert len(report["curves"]) == 5
+    assert max(c["max_error_px"] for c in report["curves"]) < 0.05
+    for number in (0, 1):
+        first = 96 * number + 1
+        segment = next(c.segment for c in stage.curves if c.segment.first == first)
+        degrees = [round(math.degrees(segment.phi(first + f)), 3) for f in (0, 33, 47, 60, 95)]
+        assert degrees[0] == degrees[1] == 180, degrees
+        assert 180 < degrees[2] < 216, degrees
+        assert degrees[3] == degrees[4] == 216, degrees
+        # Until B is heard, the picture shows A and nothing that belongs to B.
+        parts_of_b = [
+            o for o in stage.scene.objects
+            if o.name.endswith(f"_{first}") and any(s in o.name for s in ("_B_", "NUM_phase"))
+        ]  # fmt: skip
+        assert len(parts_of_b) >= 6, parts_of_b
+        for frame, hidden in ((first + 17, True), (first + 18, False), (first + 90, False)):
+            stage.scene.frame_set(frame)
+            assert {o.hide_render for o in parts_of_b} == {hidden}, (
+                frame,
+                [(o.name, o.hide_render) for o in parts_of_b],
+            )
+
+
+def the_sum_grows_while_b_comes_in():
+    stage = timed(join=(1.0, 2.0), glide=None)
+    curve = next(c for c in stage.curves if c.a and c.b)
+    heights = []
+    for frame in (0, 24, 36, 48, 95):
+        stage.scene.frame_set(curve.segment.first + frame)
+        evaluated, mesh = audit._evaluated(curve.obj)
+        heights.append(max(v.co.z for v in mesh.vertices) / curve.a)
+        evaluated.to_mesh_clear()
+    # A alone, then half of B against it, then all of it: 1, 1 - 0.8 / 2, 1 - 0.8. Half of the band adds to each.
+    band = heights[0] - 1
+    assert all(abs(h - band - w) < 0.01 for h, w in zip(heights, (1, 1, 0.6, 0.2, 0.2), strict=True)), heights
+
+
+def wave_b_at_the_wrong_moment():
+    stage = timed(join=(1.6, 2.6), glide=(2.7, 3.5))
+    for curve in stage.curves:
+        curve.segment.join = (0.1, 0.2)
+    expect("physics_mismatch", lambda: audit.run(stage))
+
+
 def text_outside():
     stage = fresh()
     text(stage).obj.location.x += 6
@@ -347,7 +406,8 @@ CHECKS = [
     good_scene_passes, wrong_amplitude, curve_that_ignores_the_phase, hatching_is_missing, hatching_slides_over_the_paper,
     hatching_crosses_its_curve, hatching_leans_the_wrong_way, hatching_tells_a_from_b, hatching_leaves_a_text_free,
     hatching_holds_for_every_wave_a_brief_can_ask_for, hatching_holds_where_a_line_only_touches_the_curve,
-    hatching_holds_for_random_waves, letters_the_font_lacks_are_replaced, a_change_of_scene_is_no_empty_picture, text_outside, text_on_text, tiny_text,
+    hatching_holds_for_random_waves, a_film_with_sound_follows_its_times, the_sum_grows_while_b_comes_in,
+    wave_b_at_the_wrong_moment, letters_the_font_lacks_are_replaced, a_change_of_scene_is_no_empty_picture, text_outside, text_on_text, tiny_text,
     text_that_cannot_fit, ordinary_texts_fit, room_for_a_point_is_what_the_worker_checks, no_graphics_card, finished_frames_are_kept_and_broken_ones_redone, empty_picture_is_noticed,
     both_engines_draw_the_same,
 ]  # fmt: skip

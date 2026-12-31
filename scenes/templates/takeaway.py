@@ -6,7 +6,7 @@ from typing import Any
 
 import bpy
 
-from lib import style
+from lib import law, style
 from lib.stage import Segment, Stage
 
 from . import common
@@ -26,7 +26,7 @@ def build(stage: Stage, segment: Segment, params: dict[str, Any]) -> None:
         return {"first": first, "last": segment.last, "fade_out": fade_out}
 
     for i, point in enumerate(points):
-        y, timing = FIRST_ROW + i * ROW_STEP, arrival(0.06 + 0.10 * i)
+        y, timing = FIRST_ROW + i * ROW_STEP, arrival(law.POINT_FIRST + law.POINT_STEP * i)
         name, chip_x = f"{segment.first}_{i + 1}", style.SAFE_LEFT + CHIP_R
         stage.ring(
             f"CHIP_{name}", radius=CHIP_R, thickness=CHIP_R, x=chip_x, y=y, depth=0.0, color=style.WAVE_A, **timing
@@ -41,7 +41,7 @@ def build(stage: Stage, segment: Segment, params: dict[str, Any]) -> None:
         )  # fmt: skip
 
     if caveat:
-        y, timing = FIRST_ROW + len(points) * ROW_STEP + 26, arrival(0.12 + 0.10 * len(points))
+        y, timing = FIRST_ROW + len(points) * ROW_STEP + 26, arrival(law.CAVEAT_EXTRA + law.POINT_STEP * len(points))
         margin = 16
         stage.text(
             f"TXT_caveat_{segment.first}", caveat, size=54, x=style.SAFE_LEFT + margin, y=y, color=style.TEXT,

@@ -47,7 +47,7 @@ def _check_curve(curve: Curve) -> dict[str, Any]:
         for low, high in zip(points[::2], points[1::2], strict=True):
             middle = (low + high) / 2
             theta = curve.k * middle.x - segment.wt(frame)
-            expected = law.superposition(curve.a, curve.b, theta, segment.phi(frame))
+            expected = law.superposition(curve.a, curve.b_at(frame), theta, segment.phi(frame))
             worst = max(worst, abs(middle.z - expected) / PX)
     if worst > CURVE_TOLERANCE_PX:
         raise SceneError("physics_mismatch", f"{curve.obj.name} is up to {worst:.1f} px away from the wave equation")
@@ -60,7 +60,7 @@ def _check_hatching(curve: Curve, texts: list[tuple[Item, Box]]) -> dict[str, An
     spacing = style.HATCH_PITCH_PX * math.sqrt(2)  # of the lines, along the axis
     axis_y, reach = CANVAS_H / 2 - curve.obj.location.z / PX, (curve.a + curve.b) / PX
     holes = boxes_on_area([box for item, box in texts if item.during(segment)], axis_y, reach)
-    frames = _samples(segment.first, segment.last)
+    frames = _samples(segment.b_whole if curve.joins else segment.first, segment.last)  # before that, no area to fill
     # The next frame too: a slip by whole distances between two samples would look like standing still.
     frames = sorted({*frames, *(frame + 1 for frame in frames[:-1])})
     worst, shares = 0.0, []
@@ -69,7 +69,7 @@ def _check_hatching(curve: Curve, texts: list[tuple[Item, Box]]) -> dict[str, An
 
         def span(x: float, frame: int = frame) -> tuple[float, float]:
             theta = curve.k * x * PX - segment.wt(frame)
-            height = law.superposition(curve.a, curve.b, theta, segment.phi(frame)) / PX
+            height = law.superposition(curve.a, curve.b_at(frame), theta, segment.phi(frame)) / PX
             return min(height, 0.0), max(height, 0.0)
 
         filled = area = 0.0

@@ -20,7 +20,7 @@ def build(stage: Stage, segment: Segment, params: dict[str, Any]) -> None:
     common.headline(stage, segment, params["headline"])
     k = common.wave_number(params)
     a, b = params["amplitude_a"], params["amplitude_b"]
-    span = {"first": segment.first, "last": segment.last, **common.fades(stage, segment)}
+    span = common.span(stage, segment)
     shared = {"k": k, "unit_px": UNIT_PX}
 
     label_y, sum_y = TOP - 20, ROW_SUM - 2 * UNIT_PX - 26
@@ -29,11 +29,13 @@ def build(stage: Stage, segment: Segment, params: dict[str, Any]) -> None:
         ("B", "Wave B", style.SAFE_LEFT + 230, label_y, style.WAVE_B),
         ("sum", "A + B", style.SAFE_LEFT, sum_y, style.SUM),
     ):
-        stage.text(f"TXT_label_{name}_{segment.first}", text, size=52, bold=True, x=x, y=y, color=color, **span)
+        times = common.span(stage, segment, wave_b=name == "B")
+        stage.text(f"TXT_label_{name}_{segment.first}", text, size=52, bold=True, x=x, y=y, color=color, **times)
     stage.text(f"TXT_height_{segment.first}", "Amplitude", size=48, x=330, y=sum_y, color=style.MUTED, **span)
     tree = nodes.amplitude_readout(
-        f"NG_height_{segment.first}", segment.control, stage.material, a=a, b=b, size=60 * stage.em, font=stage.bold
-    )
+        f"NG_height_{segment.first}", segment.control, stage.material, a=a, b=b, size=60 * stage.em, font=stage.bold,
+        joins=segment.join is not None,
+    )  # fmt: skip
     stage.readout(f"NUM_height_{segment.first}", tree, size=60, x=592, y=sum_y, color=style.TEXT, **span)
     common.phase_row(stage, segment)
 

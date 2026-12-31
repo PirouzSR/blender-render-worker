@@ -18,12 +18,12 @@ def build(stage: Stage, segment: Segment, params: dict[str, Any]) -> None:
     common.headline(stage, segment, params["headline"])
     k = common.wave_number(params)
     a, b = params["amplitude_a"], params["amplitude_b"]
-    span = {"first": segment.first, "last": segment.last, **common.fades(stage, segment)}
 
     for name, row, color in (("A", ROW_A, style.WAVE_A), ("B", ROW_B, style.WAVE_B)):
         stage.text(
             f"TXT_label_{name}_{segment.first}", f"Wave {name}", size=52, bold=True,
-            x=style.SAFE_LEFT, y=row - UNIT_PX - 20, color=color, **span,
+            x=style.SAFE_LEFT, y=row - UNIT_PX - 20, color=color,
+            **common.span(stage, segment, wave_b=name == "B"),
         )  # fmt: skip
     common.phase_row(stage, segment)
     shared = {"k": k, "unit_px": UNIT_PX}
