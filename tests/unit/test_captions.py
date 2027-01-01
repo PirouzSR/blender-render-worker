@@ -109,3 +109,16 @@ def test_silent_films_keep_their_captions(bold):
 
     assert torn(glue=False) > 0
     assert torn(glue=True) == 0
+
+
+def test_no_caption_is_left_with_one_word(bold):
+    """A short word alone after a full caption flashes by."""
+    for sentence in (
+        "Why can't your headphones cancel high notes?",
+        "That takes the sound about 1.46 ms until it gets to the other side of the room.",
+        "Is wave A the tone that everybody knows from the test of an old television set?",
+    ):
+        blocks = sentence_blocks(sentence, bold, glue=True)
+        assert " ".join(line for block in blocks for line in block) == sentence
+        assert len(blocks) == len(sentence_blocks(sentence, bold))
+        assert all(len(" ".join(block).split()) > 1 for block in blocks)

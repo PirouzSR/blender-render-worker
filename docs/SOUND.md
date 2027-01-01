@@ -49,7 +49,7 @@ job folder with their checksums. A restart uses them again and makes nothing twi
   voice gets up to 6 % faster; if that is not enough, the scene gets longer and a warning says so. A film that would
   pass 90 s fails before it is rendered.
 - **Captions.** A caption appears when its first word is spoken and stays until the next one, if that comes within 1.6 s.
-  A number and its unit stay on one line.
+  A number and its unit stay on one line, and a long sentence is split into captions of about the same length.
 
 ## Voice
 

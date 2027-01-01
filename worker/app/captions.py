@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import math
 import re
 from dataclasses import dataclass
 
@@ -69,8 +70,25 @@ def sentence_blocks(sentence: str, font: Font, *, glue: bool = False) -> list[tu
     if glue:
         text = _BEFORE_NUMBER.sub(GLUE, _BEHIND_NUMBER.sub(GLUE, text))
     lines = _wrap(text, font)
+    if glue and len(lines) > MAX_LINES:
+        lines = _even(text, font, lines)
     blocks = [_balance(lines[i : i + MAX_LINES], font) for i in range(0, len(lines), MAX_LINES)]
     return [tuple(line.replace(GLUE, " ") for line in block) for block in blocks]
+
+
+def _even(text: str, font: Font, lines: list[str]) -> list[str]:
+    """The narrowest lines that need no more captions, so that no caption is left with one word of the sentence."""
+    most = MAX_LINES * math.ceil(len(lines) / MAX_LINES)
+    widest = max(font.width(word, CAPTION_EM_PX) for word in text.split(" "))  # stays whole if it can
+    low, high = min(max(0.5 * MAX_LINE_PX, widest), MAX_LINE_PX), float(MAX_LINE_PX)
+    for _ in range(8):
+        middle = (low + high) / 2
+        tried = _wrap(text, font, middle)
+        if len(tried) <= most:
+            lines, high = tried, middle
+        else:
+            low = middle
+    return lines
 
 
 def _balance(lines: list[str], font: Font) -> tuple[str, ...]:
@@ -82,9 +100,9 @@ def _balance(lines: list[str], font: Font) -> tuple[str, ...]:
     return min(breaks, key=lambda pair: max(font.width(line, CAPTION_EM_PX) for line in pair))
 
 
-def _wrap(sentence: str, font: Font) -> list[str]:
+def _wrap(sentence: str, font: Font, width: float = MAX_LINE_PX) -> list[str]:
     def fits(text: str) -> bool:
-        return font.width(text, CAPTION_EM_PX) <= MAX_LINE_PX
+        return font.width(text, CAPTION_EM_PX) <= width
 
     lines: list[str] = []
     words = [part for word in sentence.split(" ") for part in ([word] if fits(word) else word.split(GLUE))]

@@ -304,7 +304,9 @@ class Worker:
         cues = timeline.cues if timeline else build_cues(brief, self._fonts[1])
         write_atomic(job_dir / "exports" / "captions.srt", to_srt(cues))
         speed = slowest_reading_speed(cues)
-        if speed > MAX_READING_SPEED:
+        if speed > MAX_READING_SPEED and not (
+            timeline and brief.narrated
+        ):  # else the voice sets the speed, and is heard
             self._warn(job_id, log, f"captions ask for up to {speed:.0f} characters per second; shorten the text")
         for number, scene in enumerate(brief.scenes):
             if isinstance(scene, TakeawayScene) and scene.params.caveat:
