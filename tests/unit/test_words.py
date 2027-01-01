@@ -87,6 +87,12 @@ def test_reads_numbers_units_and_signs(text, expected):
         # powers, fractions and formulas
         ("There are 6×10²³ of them.", "There are six times ten to the twenty three of them."),
         ("Only 10⁻³ is left.", "Only ten to the minus three is left."),
+        ("It takes 10⁻³ s at 10⁶ V.", "It takes ten to the minus three seconds at ten to the six volts."),
+        ("That is 6×10²³ Hz or 10² m.", "That is six times ten to the twenty three hertz or ten squared meters."),
+        (
+            "It has 10⁶ m/s, and x² V is no unit.",
+            "It has ten to the six meters per second, and X squared V is no unit.",
+        ),
         ("E = mc² is true.", "E equals M C squared is true."),
         ("F = ma and V = IR.", "F equals M A and V equals I R."),
         ("I = V/R at λ/4.", "I equals V over R at lambda over four."),

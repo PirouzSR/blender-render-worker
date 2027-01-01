@@ -103,7 +103,7 @@ _TOKEN = re.compile(
         ))
   | (?P<bare>(?<![\w/])(?P<top>{_UNIT})(?P<toppower>[²³])?/(?P<low>{_UNIT})(?P<lowpower>[²³])?(?![\w/°]))
   | (?P<area>(?<![\w/])(?P<side>[kcdmµn]?m|ft|in)(?P<sidepower>[²³])(?![\w/]))
-  | (?P<raised>[⁺⁻]?[²³¹⁰⁴-⁹]+)
+  | (?P<raised>(?<=\d)(?P<power10>[⁺⁻]?[²³¹⁰⁴-⁹]+)\ (?P<powerunit>{_UNIT})(?![\w/°·⋅²³])|[⁺⁻]?[²³¹⁰⁴-⁹]+)
   | (?P<mixed>(?={_LETTER}*\d)(?:{_LETTER}|\d)+(?:\.\d+)*)
   | (?P<word>{_LETTER}+(?:[-'’]{_LETTER}+)*)
   | (?P<hyphen>-(?=\w))
@@ -304,7 +304,12 @@ def _say(match: re.Match[str], before: list[Word], doubts: list[str]) -> list[Sa
     if kind == "area":
         return _unit(match["side"], match["sidepower"], one=False).split()
     if kind == "raised":
-        return _say_raised(raw, text[: match.start()])
+        front, unit = text[: match.start()], match["powerunit"]
+        if not unit:
+            return _say_raised(raw, front)
+        if unit in _CHARGE and not _CHARGE[unit].search(text):
+            raise Unspeakable(f"{raw.strip()} (write °{unit} or the word)")
+        return [*_say_raised(match["power10"], front), *_unit(unit, None, one=False).split()]  # 10⁻³ s
     if kind == "slash":
         left, right = re.search(r"\w*$", text[: match.start()]).group(), re.match(r"\w*", text[match.end() :]).group()
         if len(left) == 1 and ("=" in text or right.isdigit() or left in GREEK):  # I = V/R, λ/4
