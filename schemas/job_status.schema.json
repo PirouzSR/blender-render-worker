@@ -128,7 +128,7 @@
           "type": "array"
         },
         "duration_seconds": {
-          "description": "Of the film, which can be longer than the brief asked for",
+          "description": "Of the film, which can be shorter or longer than the brief",
           "title": "Duration Seconds",
           "type": "number"
         },
@@ -315,7 +315,7 @@
           "type": "number"
         },
         "seconds": {
-          "description": "In the film; longer when the narration needed the time",
+          "description": "In the film: what the narration needs, if it has one",
           "title": "Seconds",
           "type": "number"
         },

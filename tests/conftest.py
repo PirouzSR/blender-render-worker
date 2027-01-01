@@ -155,7 +155,9 @@ with (here / "voice.calls").open("a") as calls: calls.write("call\\n")
 fault = (faults.get("runs") or [None]).pop(0)
 (here / "voice.json").write_text(json.dumps(faults))
 if fault == "crash": print("RuntimeError: the model is broken"); sys.exit(1)
+if fault == "full": print("OSError: [Errno 28] No space left on device"); sys.exit(1)
 if fault == "hang": time.sleep(300)
+while fault == "slow": print("SPOKEN a part of scene 1", flush=True); time.sleep(0.3)
 import numpy as np
 from app.sound import dsp
 from app.sound.records import Clip, Speech, SpeechRequest, SpokenScene
@@ -210,7 +212,7 @@ def spoken(small: dict) -> dict:
     data |= {"job_id": "spoken-001", "duration_seconds": 10, "audio": {"music": "pulse"}}
     data["scenes"] = [
         {"template": "resultant_wave", "duration_seconds": 7, "tone_hz": 1000,
-         "narration": "Wave A is a tone. Now B gets late. It is gone."},
+         "narration": "Is wave A a tone? Now B gets late. It is gone."},
         {"template": "takeaway", "duration_seconds": 3, "narration": "Only here.", "params": {"caveat": "Only here."}},
     ]  # fmt: skip
     return data

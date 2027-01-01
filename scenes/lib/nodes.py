@@ -64,6 +64,13 @@ class Tree:
         x, y, z = self.split(node.outputs["Location"])
         return x, y, z
 
+    def pen(self, control: bpy.types.Object, width: float) -> Any:
+        """The place up to which the curves are drawn, in a scene that draws them."""
+        node = self.node("GeometryNodeObjectInfo", transform_space="ORIGINAL")
+        node.inputs["Object"].default_value = control
+        share, _, _ = self.split(node.outputs["Scale"])
+        return self.math("MULTIPLY", self.math("SUBTRACT", share, 0.5), width)
+
     def grid(self, width: float, columns: int, height: float = 1.0, rows: int = 2) -> tuple[Any, Any, Any]:
         """A sheet of quads. Returns the mesh, x along it, and v across it: -0.5 or +0.5 for a strip."""
         node = self.node("GeometryNodeMeshGrid")
@@ -107,11 +114,14 @@ class Tree:
 
 
 def ribbon(
-    name: str, control, material, *, width: float, a: float, b: float, k: float, thickness: float, joins: bool = False
-):
+    name: str, control, material, *, width: float, a: float, b: float, k: float, thickness: float, joins: bool = False,
+    draws: bool = False,
+):  # fmt: skip
     """The curve as a flat band of constant thickness, measured across the curve."""
     tree = Tree(name)
     mesh, x, v = tree.grid(width, RIBBON_COLUMNS)
+    if draws:  # what is not drawn yet waits at the pen, without any area
+        x = tree.math("MINIMUM", x, tree.pen(control, width))
     height, slope = tree.wave(x, control, a, b, k, joins)
     length = tree.math("SQRT", tree.math("ADD", tree.math("MULTIPLY", slope, slope), 1.0))
     offset = tree.math("DIVIDE", tree.math("MULTIPLY", v, thickness), length)
@@ -123,7 +133,7 @@ def ribbon(
 
 def hatching(
     name: str, control, material, *, width: float, a: float, b: float, k: float, pitch: float, thickness: float,
-    slant: int, clear: Iterable[Box] = (), joins: bool = False,
+    slant: int, clear: Iterable[Box] = (), joins: bool = False, draws: bool = False,
 ):  # fmt: skip
     """Lines at 45 degrees between the curve and its axis. They stand still: the curve covers and uncovers them.
 
@@ -186,6 +196,8 @@ def hatching(
         drop = tree.math("MAXIMUM", drop, tree.math("MULTIPLY", touched, both))
         low, high = tree.choose(cut_start, leave, low), tree.choose(cut_end, enter, high)
 
+    if draws:
+        drop = tree.math("MAXIMUM", drop, tree.math("GREATER_THAN", along(low), tree.pen(control, width)))
     for rest in (column_rest, row_rest):  # the quads between two lines or two pieces
         drop = tree.math("MAXIMUM", drop, tree.math("GREATER_THAN", rest, 1.5))
     delete = tree.node("GeometryNodeDeleteGeometry", domain="FACE")

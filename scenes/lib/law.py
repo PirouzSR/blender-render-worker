@@ -45,3 +45,8 @@ def phase_deg(progress: float, start: float, end: float, hold_in: float, hold_ou
 def part_done(seconds: float, span: tuple[float, float]) -> float:
     """0 before the span, 1 after it, smooth in between. The sound follows the same line, see app/sound/tones.py."""
     return smooth((seconds - span[0]) / (span[1] - span[0]))
+
+
+def pen(seconds: float, span: tuple[float, float]) -> float:
+    """How much of the curves is drawn, from 0 to 1, at the steady speed of a hand."""
+    return min(max((seconds - span[0]) / (span[1] - span[0]), 0.0), 1.0)

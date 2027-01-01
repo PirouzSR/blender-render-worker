@@ -46,8 +46,10 @@ The log of the container (JSON lines) holds starts, accepted and finished jobs.
 | n8n cannot connect | `localhost` in the address, or SSRF protection is on in n8n: add the address to `N8N_SSRF_ALLOWED_IP_RANGES` |
 | `render_failed` with `SIGKILL` | Out of memory: raise the limit or stop other apps |
 | `render_failed` with `stalled` | No frame for 10 minutes; on a slow CPU raise `STALL_TIMEOUT_SECONDS` |
-| `/health` says `the voice does not work` | `voice.detail` has the reason, `/workspace/diagnostics/worker.log` the details. Too little memory is likely: the voice needs about 0.8 GB while it speaks |
-| `voice_timeout` | The processor is very slow or busy; raise `SPEECH_TIMEOUT_SECONDS` |
+| `/health` says `the voice does not work` | `voice.detail` has the reason, `/workspace/diagnostics/worker.log` the details. Too little memory is likely: the voice needs about 0.8 GB while it speaks. The worker tries again every five minutes while it has nothing to do |
+| `voice_timeout` | The processor is very slow or busy; raise `SPEECH_TIMEOUT_SECONDS`. A quarter of it without a sign of life also ends the voice |
+| `mix_failed` with `loudness` | Too little is spoken for the length of the film. Say more, or shorten the scenes in which hardly anybody speaks |
+| `mix_failed` or `qc_failed` with `tone_scene_…` | The tone does not have the height that the picture shows. This is a fault of the worker; please report it with `audio/timeline.json` |
 | `voice_failed` | `worker.log` says why, in the lines with `[voice]`. The words of one scene may upset the model; change them |
 | A word sounds wrong | Give it another spelling with `pronunciations`; `audio.scenes` shows how the text was read |
 | `qc_failed: lost_frames` | See below |

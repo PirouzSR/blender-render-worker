@@ -9,7 +9,7 @@ import numpy as np
 
 from . import dsp, tones
 from .dsp import Sound
-from .records import RATE, Mix, Timeline
+from .records import RATE, Mix, SceneTimes, Timeline
 
 LOUDNESS_ROOM = 1.0
 MAX_TRUE_PEAK_DB = -1.5
@@ -17,7 +17,9 @@ MAX_SILENCE_S = 2.5
 SILENT_DB = -55.0  # a quarter of the way down to the noise of a quiet room, for a film at -14 LUFS
 MAX_LAG_S = 0.02  # of the voice behind its caption; people notice from about 0.04
 TONE_ROOM = 0.10  # of the height of wave A
-CLEAR_DB = 8.0  # the voice over everything else, on a small loudspeaker
+TONE_WINDOW_S = 0.25  # so much of a steady tone it takes to measure it
+# The voice over everything else, on a small loudspeaker. A single tone hides much less of it than music does.
+CLEAR_DB, CLEAR_OF_TONE_DB = 8.0, 4.0
 
 
 @dataclass(slots=True)
@@ -55,7 +57,7 @@ def listen(timeline: Timeline, mix: Mix, film: Sound, voice: Sound, lufs: float,
     _silence(heard, timeline, mono)
     for scene in timeline.scenes:
         if scene.tone:
-            _tone(heard, scene, mono)
+            _tone(heard, scene, mono - voice)
     return heard
 
 
@@ -79,7 +81,7 @@ def _speech(heard: Heard, timeline: Timeline, mono: Sound, voice: Sound) -> None
             found.append(scene.scene)
         a, b = (_piece(x, scene.sentences[0].start, scene.sentences[-1].end) for x in (small_film, small_voice))
         over = dsp.loudness(b) - dsp.loudness(a - b)
-        if over < CLEAR_DB:
+        if over < (CLEAR_OF_TONE_DB if scene.tone else CLEAR_DB):
             unclear.append(f"{scene.scene} ({over:.0f} dB)")
     wanted = [scene.scene for scene in spoken]
     heard.add("speech_in_scenes", found == wanted, _list(wanted), _list(found))
@@ -116,18 +118,19 @@ def _silence(heard: Heard, timeline: Timeline, mono: Sound) -> None:
         at += length
     if timeline.music:
         heard.add("no_long_silence", longest <= MAX_SILENCE_S, f"<= {MAX_SILENCE_S:g} s", f"{longest:.1f} s")
-    elif longest > MAX_SILENCE_S:  # the brief wanted no music
+    elif longest > MAX_SILENCE_S and any(scene.sentences for scene in timeline.scenes):  # the brief wanted no music
         heard.warnings.append(f"nothing is heard for {longest:.1f} s from {where:.1f} s on; music would fill it")
 
 
-def _tone(heard: Heard, scene, mono: Sound) -> None:
-    """Before and after the change, both without a voice: the ear must get the number that the picture shows."""
-    if not (scene.join and scene.glide):
-        return
-    before = (tones.ATTACK + 0.05, scene.join[0])
-    later = [s.start - scene.start for s in scene.sentences if s.start - scene.start >= scene.glide[1]]
-    after = (scene.glide[1] + 0.03, (later[0] - 0.03) if later else scene.seconds - tones.RELEASE - 0.05)
-    if before[1] - before[0] < 0.2 or after[1] - after[0] < 0.2 or len(scene.sentences) == 1:
+def _tone(heard: Heard, scene: SceneTimes, mono: Sound) -> None:
+    """The ear must get the number that the picture shows: wave A alone, then the sum when nothing changes any more.
+
+    `mono` is without the voice. What is left of it after the encoder still disturbs, so nobody may speak meanwhile.
+    """
+    start = (scene.glide or scene.join)[1] + 0.03
+    before = _free(scene, tones.ATTACK + 0.05, scene.join[0])
+    after = _free(scene, start, scene.seconds - tones.RELEASE - 0.05)
+    if min(before[1] - before[0], after[1] - after[0]) < TONE_WINDOW_S:
         return
     alone, both = (
         tones.measured(_piece(mono, scene.start + a, scene.start + b), scene.tone.hz) for a, b in (before, after)
@@ -136,3 +139,13 @@ def _tone(heard: Heard, scene, mono: Sound) -> None:
     expected = float(tones.height(scene, np.array([scene.seconds]))[0]) / scene.tone.a
     passed = abs(ratio - expected) <= TONE_ROOM
     heard.add(f"tone_scene_{scene.scene}", passed, f"{expected:.2f} +/- {TONE_ROOM:g} of wave A", f"{ratio:.2f}")
+
+
+def _free(scene: SceneTimes, begin: float, end: float) -> tuple[float, float]:
+    """The longest time between two moments of a scene in which nobody speaks, or all of it when that is too short."""
+    gaps, at = [], begin
+    for sentence in scene.sentences:
+        gaps.append((at, min(sentence.start - scene.start - 0.03, end)))
+        at = max(at, sentence.end - scene.start + 0.03)
+    best = max([*gaps, (at, end)], key=lambda gap: gap[1] - gap[0])
+    return best if best[1] - best[0] >= TONE_WINDOW_S else (begin, end)

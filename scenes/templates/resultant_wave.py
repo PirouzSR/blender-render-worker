@@ -51,7 +51,7 @@ def build(stage: Stage, segment: Segment, params: dict[str, Any]) -> None:
     # One place, three heights: what the sum does there is what A and B add up to.
     stage.rectangle(
         f"PROBE_{segment.first}", width=3, height=BOTTOM - TOP, x=PROBE_X, y=(TOP + BOTTOM) / 2,
-        depth=0.3, color=style.MUTED, alpha=0.5, **span,
+        depth=0.3, color=style.MUTED, alpha=0.5, **common.span_at(stage, segment, PROBE_X),
     )  # fmt: skip
     common.dot(stage, segment, "A", x=PROBE_X, y=ROW_PAIR, a=a, b=0.0, **shared)
     common.dot(stage, segment, "B", x=PROBE_X, y=ROW_PAIR, a=0.0, b=b, **shared)

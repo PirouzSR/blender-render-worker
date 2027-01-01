@@ -127,6 +127,27 @@
           "maxItems": 20,
           "title": "Pronunciations",
           "type": "array"
+        },
+        "tighten": {
+          "default": true,
+          "description": "End a narrated scene soon after its last word instead of filling the time that was asked for",
+          "title": "Tighten",
+          "type": "boolean"
+        },
+        "key_scene": {
+          "anyOf": [
+            {
+              "maximum": 12,
+              "minimum": 1,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Number of the scene with the key moment, where the music rises; null lets the worker choose",
+          "title": "Key Scene"
         }
       },
       "title": "Audio",

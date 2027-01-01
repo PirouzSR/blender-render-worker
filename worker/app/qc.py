@@ -101,6 +101,8 @@ def _listen(
     heard = check.listen(*sound, film, dsp.read_wav(speech.folder(job_dir) / "voice.wav"), lufs, true_peak)
     for name, passed, expected, actual in heard.checks:
         checks.add(name, passed, expected, actual)
+    if true_peak <= dsp.SILENCE_DB:  # there is nothing to measure
+        return {"warnings": heard.warnings}
     return {"warnings": heard.warnings, "lufs": lufs, "true_peak_dbtp": true_peak}
 
 

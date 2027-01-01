@@ -17,6 +17,7 @@ logger = logging.getLogger("diagnostics")
 
 _TIMEOUT_S = 300
 _NO_GPU = "GPU rendering is not available"
+_NO_VOICE = "the voice does not work"
 _BRIEF = ProductionBrief.model_validate(
     {
         "job_id": "diagnostic",
@@ -67,12 +68,7 @@ class Diagnostics:
         if stop.is_set():
             return
         self.can_render = any(works) and self.ffmpeg_version is not None
-        model, error = speech.check(self.settings, JobLog(folder / "worker.log"), stop)
-        if stop.is_set():
-            return
-        self.voice = VoiceHealth(state="unavailable" if error else "available", model=model, detail=error)
-        if error:
-            self.problems.append("the voice does not work: briefs with a narrator fail, all others render")
+        self.check_voice(stop)
         logger.info("diagnostics finished", extra={"gpu": self.gpu.model_dump(), "problems": self.problems})
 
     def gpu_worked(self, renderer: str) -> None:
@@ -81,6 +77,24 @@ class Diagnostics:
             self.gpu = GpuHealth(state="available", renderer=renderer)
             self.problems = [p for p in self.problems if not p.startswith(_NO_GPU)]
             self.can_render = self.ffmpeg_version is not None
+
+    def check_voice(self, stop: StopSignal) -> None:
+        """Also later again: the first try may have met a server that was busy."""
+        model, error = speech.check(self.settings, JobLog(self.settings.diagnostics_dir / "worker.log"), stop)
+        if stop.is_set():
+            return
+        if not error:
+            self.voice_worked(model)
+            return
+        self.voice = VoiceHealth(state="unavailable", model=model, detail=error)
+        self.problems = [p for p in self.problems if not p.startswith(_NO_VOICE)]
+        self.problems.append(f"{_NO_VOICE}: briefs with a narrator fail, all others render")
+
+    def voice_worked(self, model: str | None) -> None:
+        """A narration that was spoken proves more than the check."""
+        if self.voice.state != "available":
+            self.voice = VoiceHealth(state="available", model=model)
+            self.problems = [p for p in self.problems if not p.startswith(_NO_VOICE)]
 
     def _gpu(self, folder: Path, stop: StopSignal) -> GpuHealth:
         renderer, error = self._picture(folder, "gpu", stop)

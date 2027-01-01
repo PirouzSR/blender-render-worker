@@ -41,6 +41,8 @@ RUN ln -s /opt/blender/blender /usr/local/bin/blender \
 
 COPY --from=voice /voice /opt/render-worker/voice
 COPY LICENSE THIRD_PARTY_NOTICES.md /opt/render-worker/
+# Licence texts that a package forgot to bring along.
+COPY worker/licenses /opt/render-worker/licenses
 COPY worker/egl /opt/render-worker/egl
 COPY scenes /opt/render-worker/scenes
 # The licence stays out of the font folder: libass opens every file there and would log an error for each film.

@@ -67,6 +67,10 @@ def test_rejects_what_is_not_in_the_contract(small, change):
         {"music": "../track"},
         {"effects": "loud"},
         {"command": "rm"},
+        {"tighten": "no"},
+        {"key_scene": 0},
+        {"key_scene": True},
+        {"key_scene": "last"},
         {"pronunciations": [{"word": "a b", "say": "x"}]},
         {"pronunciations": [{"word": "x", "say": "[[f]]"}]},
         {"pronunciations": [{"word": "x", "say": "a1"}]},
@@ -86,7 +90,7 @@ def test_audio_takes_plain_choices_only(spoken, audio):
         (0, {"tone_hz": 19}, "tone_hz"),
         (0, {"tone_hz": 16_001}, "tone_hz"),
         (1, {"tone_hz": 1000}, "tone_hz"),  # a takeaway has no wave
-        (0, {"change_sentence": 3}, "before the last"),
+        (0, {"change_sentence": 4}, "change_sentence is 4, but there are 3 sentence"),
         (0, {"change_sentence": 0}, "change_sentence"),
         (0, {"narration": "word " * 70}, "more than 300 characters"),
     ],
@@ -151,3 +155,16 @@ def test_fingerprint_ignores_order_but_not_content(small):
     assert ProductionBrief.model_validate(small | {"seed": 1}).fingerprint() != first
     later = {"state": "approved", "approved_at": "2027-01-01T00:00:00Z"}
     assert ProductionBrief.model_validate(small | {"approval": later}).fingerprint() == first
+
+
+def test_the_key_scene_must_exist(spoken):
+    spoken["audio"]["key_scene"] = 2
+    assert ProductionBrief.model_validate(spoken).audio.key_scene == 2
+    spoken["audio"]["key_scene"] = 3
+    with pytest.raises(ValidationError, match=r"audio.key_scene is 3, but there are 2 scene"):
+        ProductionBrief.model_validate(spoken)
+
+
+def test_the_last_sentence_may_name_the_change(spoken):
+    spoken["scenes"][0]["change_sentence"] = 3
+    assert ProductionBrief.model_validate(spoken).scenes[0].change_sentence == 3

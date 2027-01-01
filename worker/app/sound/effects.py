@@ -12,8 +12,10 @@ from .dsp import Sound
 from .records import RATE, Event
 
 # Loudest 400 ms in LUFS next to a voice at -14, and the highest a sample may be: short sounds have high peaks.
-LEVELS = {"stroke": -27.0, "hit": -26.0, "page": -28.0, "tick": -30.0, "marker": -29.0}
-TOP_DB = -15.0
+# The stroke opens the film and has to be noticed.
+LEVELS = {"stroke": -20.0, "hit": -26.0, "page": -28.0, "tick": -30.0, "marker": -29.0}
+TOP_DB = {"stroke": -7.0}
+_TOP_DB = -15.0
 ALONE_LOUDER_DB = 6.0
 
 
@@ -30,9 +32,9 @@ def _tooth(rng: np.random.Generator, n: int, per_second: float, hold_ms: float) 
 
 
 def _stroke(rng: np.random.Generator) -> Sound:
-    """A pencil draws a line: fast in the middle, slow at both ends."""
-    n = round(rng.uniform(0.48, 0.60) * RATE)
-    speed = np.sin(np.pi * np.linspace(0, 1, n) ** 0.8) ** 0.7
+    """A pencil draws a line: fast at first, then slower."""
+    n = round(rng.uniform(0.60, 0.70) * RATE)
+    speed = np.sin(np.pi * np.linspace(0, 1, n) ** 0.5) ** 0.7
     y = dsp.band(rng.standard_normal(n), 1400, 7000) * (0.35 + _tooth(rng, n, 420, 1.2)) * speed
     y += 0.25 * dsp.band(rng.standard_normal(n), 250, 700) * speed  # the table under the sheet
     return _finish(y, 0.020, 0.080)
@@ -89,6 +91,6 @@ def track(events: Sequence[Event], count: int, louder_db: float = 0.0) -> Sound:
     for event in events:
         clip = effect(event.kind, seen[event.kind])
         seen[event.kind] += 1
-        level = min(LEVELS[event.kind] - dsp.momentary(clip), TOP_DB) + louder_db
+        level = min(LEVELS[event.kind] - dsp.momentary(clip), TOP_DB.get(event.kind, _TOP_DB)) + louder_db
         dsp.add(out, clip * dsp.gain(level), event.at)
     return out

@@ -70,6 +70,8 @@ class Segment:
     timed: bool = False
     glide: tuple[float, float] | None = None  # the phase changes
     join: tuple[float, float] | None = None  # wave B comes in; until then only A is there
+    draw: tuple[float, float] | None = None  # the curves are drawn from left to right
+    arrivals: tuple[float, ...] | None = None  # of the points of a takeaway
 
     @property
     def b_first(self) -> int:
@@ -79,6 +81,13 @@ class Segment:
     @property
     def b_whole(self) -> int:
         return self.first if self.join is None else self.first + math.ceil(self.join[1] * self.fps - 1e-6)
+
+    def drawn(self, share: float = 1.0) -> int:
+        """First frame in which the pen has passed this share of the curves."""
+        if self.draw is None:
+            return self.first
+        at = self.draw[0] + share * (self.draw[1] - self.draw[0])
+        return self.first + max(math.ceil(at * self.fps - 1e-6), 0)
 
     def share_of_b(self, frame: int) -> float:
         return 1.0 if self.join is None else law.part_done(self.seconds(frame), self.join)
@@ -173,6 +182,9 @@ class Stage:
         key(segment.control, "location", 1, [(f, phi(f)) for f in frames])
         if segment.join:
             key(segment.control, "location", 2, [(f, segment.share_of_b(f)) for f in frames])
+        if segment.draw:
+            strokes = range(segment.first, segment.drawn() + 1)
+            key(segment.control, "scale", 0, [(f, law.pen(segment.seconds(f), segment.draw)) for f in strokes])
 
     def add(
         self, name: str, data: Any, *, x: float, y: float, depth: float, color: str, first: int, last: int,

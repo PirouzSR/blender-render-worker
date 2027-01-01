@@ -55,6 +55,13 @@ def span(stage: Stage, segment: Segment, *, wave_b: bool = False) -> dict[str, A
     return times
 
 
+def span_at(stage: Stage, segment: Segment, x: float, *, wave_b: bool = False) -> dict[str, Any]:
+    """For what stands on the curves at pixel x: not before the pen has come by."""
+    times = span(stage, segment, wave_b=wave_b)
+    drawn = segment.drawn((x - 540) * style.PX / DRAWN_WIDTH + 0.5)
+    return times | {"first": drawn, "fade_in": True} if drawn > times["first"] else times
+
+
 def curve(
     stage: Stage, segment: Segment, name: str, *, y: float, a: float, b: float, k: float, color: str,
     unit_px: float, depth: float = 0.0, slant: int = 0, line_px: float = style.LINE_PX,
@@ -69,7 +76,7 @@ def curve(
         f"AXIS_{label}", width=style.CANVAS_W, height=style.AXIS_PX, x=540, y=y, depth=depth + 0.4,
         color=style.AXIS, **times,
     )  # fmt: skip
-    shape = {"width": DRAWN_WIDTH, "a": a * unit, "b": b * unit, "k": k, "joins": joins}
+    shape = {"width": DRAWN_WIDTH, "a": a * unit, "b": b * unit, "k": k, "joins": joins, "draws": bool(segment.draw)}
     band = stage.nodes(
         f"WAVE_{label}",
         nodes.ribbon(f"NG_wave_{label}", segment.control, stage.material, thickness=line_px * style.PX, **shape),
@@ -102,7 +109,7 @@ def dot(
         )  # fmt: skip
         stage.nodes(
             f"DOT_{name}_{i}_{segment.first}", tree, x=540, y=y, depth=-0.5 - 0.05 * i, color=color,
-            **span(stage, segment, wave_b=not a),
+            **span_at(stage, segment, x, wave_b=not a),
         )  # fmt: skip
 
 

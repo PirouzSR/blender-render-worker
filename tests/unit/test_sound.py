@@ -75,7 +75,8 @@ def test_what_does_not_fit_on_a_track_is_left_out():
 def scene(hz=1000.0, a=1.0, b=1.0, start=180.0, end=216.0, **changes) -> SceneTimes:
     tone = Tone(hz=hz, a=a, b=b, phase_start_deg=start, phase_end_deg=end)
     times = {"scene": 1, "start": 0, "asked_seconds": 6, "seconds": 6, "speed": None, "join": (0.75, 1.15)}
-    return SceneTimes(**(times | {"glide": (2, 3.5), "tone": tone, "sentences": []} | changes))
+    times |= {"glide": (2, 3.5), "draw": None, "arrivals": None, "tone": tone, "sentences": []}
+    return SceneTimes(**(times | changes))
 
 
 @pytest.mark.parametrize(
@@ -93,13 +94,13 @@ def test_ear_and_picture_follow_the_same_line(a, b, start, end):
 def test_a_tone_changes_only_as_the_sum_does():
     for end, left in ((183.6, 0.0628), (216, 0.618), (360, 2.0)):
         times = scene(end=end)
-        sound = tones.sound(times)
+        sound = tones.sound(times, 1.0)
         alone, after = (tones.measured(sound[int(x * RATE) : int(y * RATE)], 1000) for x, y in ((0.2, 0.7), (4, 5)))
         assert after / alone == pytest.approx(left, abs=0.002)
 
 
 def test_a_low_tone_can_be_heard_on_a_phone():
-    low = tones.sound(scene(hz=100))
+    low = tones.sound(scene(hz=100), 1.0)
     bare = low.copy()
     alone = slice(int(0.2 * RATE), int(0.7 * RATE))
     one = sine(100, 1.0, 0.5)
@@ -111,8 +112,8 @@ def test_a_low_tone_can_be_heard_on_a_phone():
 def test_every_part_of_a_hum_is_late_by_the_same_time():
     """Upside down and 0.1 ms late: 180 + 3.6 degrees at 100 Hz, and for the part at 300 Hz three times as late."""
     times = scene(hz=100, end=183.6)
-    after = tones.sound(times)[int(4 * RATE) : int(5 * RATE)]
-    alone = tones.sound(times)[int(0.2 * RATE) : int(0.7 * RATE)]
+    after = tones.sound(times, 1.0)[int(4 * RATE) : int(5 * RATE)]
+    alone = tones.sound(times, 1.0)[int(0.2 * RATE) : int(0.7 * RATE)]
     for k in tones.partials(100):
         expected = 2 * abs(np.sin(np.pi * k * 100 * 0.0001))
         ratio = tones.measured(after, 100 * k) / tones.measured(alone, 100 * k)
@@ -121,10 +122,31 @@ def test_every_part_of_a_hum_is_late_by_the_same_time():
 
 @pytest.mark.parametrize("hz", [20, 60, 100, 299, 300, 1000, 3000, 5000, 10_000, 16_000])
 def test_no_tone_is_unpleasantly_loud(hz):
-    sound = tones.sound(scene(hz=hz, end=360))
-    assert dsp.momentary(sound) == pytest.approx(tones.comfortable(hz), abs=0.6)
-    assert dsp.true_peak(sound) < -8
+    sound = tones.sound(scene(hz=hz, end=360), 1.0)
+    alone = dsp.momentary(sound[int(0.2 * RATE) : int(0.7 * RATE)])
+    assert alone == pytest.approx(tones.level_of_one(hz), abs=0.6)
+    assert dsp.momentary(sound) == pytest.approx(alone + 6, abs=0.3)
+    assert dsp.momentary(sound) < -22
     assert abs(sound[0]) < 1e-6
+    assert abs(sound[-1]) < 1e-3
+
+
+def test_scenes_can_be_compared_by_ear():
+    """62 % of one tone must be softer than twice another one, also when they are in different scenes."""
+    film = [scene(hz=100, end=183.6), scene(hz=1000, end=216), scene(hz=5000, end=360), scene(hz=440, a=0.5, b=0.5)]
+    highest = tones.highest(film)
+    sounds = [tones.sound(times, highest) for times in film]
+    alone = [dsp.momentary(x[int(0.2 * RATE) : int(0.7 * RATE)]) for x in sounds]
+    after = [dsp.momentary(x[int(4 * RATE) : int(5 * RATE)]) for x in sounds]
+    assert max(alone[:3]) - min(alone[:3]) < 3
+    assert alone[3] == pytest.approx(alone[1] - 6, abs=0.5)
+    assert after[0] < after[1] < alone[1] < after[2]
+
+
+def test_the_opening_hum_stops_at_once():
+    sound = tones.opening(100, 0.24)
+    assert dsp.momentary(sound) > -26
+    assert np.abs(sound[-int(0.05 * RATE) : -int(0.02 * RATE)]).max() > 0.5 * np.abs(sound).max()
     assert abs(sound[-1]) < 1e-3
 
 
@@ -134,7 +156,9 @@ def test_no_tone_is_unpleasantly_loud(hz):
 def test_effects_are_quiet_and_start_when_they_should():
     events = [Event(at=1 + i, kind=kind) for i, kind in enumerate(effects.LEVELS)]
     track = effects.track(events, 8 * RATE)
-    assert dsp.true_peak(track) < effects.TOP_DB + 0.5
+    assert dsp.true_peak(track) < effects.TOP_DB["stroke"] + 0.5
+    levels = {event.kind: dsp.momentary(track[round(event.at * RATE) :][: RATE // 2]) for event in events}
+    assert levels["stroke"] > max(level for kind, level in levels.items() if kind != "stroke") + 4
     for event in events:
         after = track[round(event.at * RATE) : round((event.at + 0.4) * RATE)]
         assert dsp.momentary(after) > -40, event.kind
@@ -198,12 +222,12 @@ def film(tmp_path):
 
     first = scene(sentences=[sentence("1.wav", 1.3, 1.5), sentence("2.wav", 4.4, 1.0)], speed=1.0)
     second = SceneTimes(
-        scene=2, start=6, asked_seconds=6, seconds=6, speed=1.0, join=None, glide=None, tone=None,
+        scene=2, start=6, asked_seconds=6, seconds=6, speed=1.0, draw=None, join=None, glide=None, arrivals=None, tone=None,
         sentences=[sentence("3.wav", 6.4, 1.5), sentence("4.wav", 9.4, 1.6)],
     )  # fmt: skip
     timeline = Timeline(
         brief_sha256="", speech_sha256="", warnings=[], fps=24, frames=[(1, 144), (145, 288)], scenes=[first, second], cues=[],
-        events=[Event(at=0.03, kind="stroke"), Event(at=5.8, kind="page")], lift=6, music="pulse", music_seed=5,
+        events=[Event(at=0.03, kind="stroke"), Event(at=5.8, kind="page")], lift=6, opening_hum=None, music="pulse", music_seed=5,
     )  # fmt: skip
     return tmp_path, timeline
 
@@ -243,12 +267,74 @@ def test_every_fault_of_the_sound_is_found(film, fault, check_name):
 
 def test_music_makes_room(film):
     _, timeline = film
-    bed, about = mixer._bed(timeline, round(timeline.seconds * RATE), voice=True)
-    assert about["mood"] == "pulse"
+    piece = music.compose(timeline.seconds, timeline.lift, timeline.music_seed, timeline.music)
+    bed = mixer._bed(timeline, piece, dsp.loudness(piece.sound), -23.5, -20.0)
     assert not np.abs(bed[round(0.1 * RATE) : round(5.9 * RATE)]).max() > 1e-3  # only the tone
     under, between = bed[round(6.6 * RATE) : round(7.9 * RATE)], bed[round(8.5 * RATE) : round(9.1 * RATE)]
     assert dsp.loudness(under) < -28
     assert dsp.loudness(between) > dsp.loudness(under) + 4
+
+
+def quiet_film(folder, timeline, said, length=24.0, tone=None):
+    """A film in which the voice speaks at these times and nowhere else."""
+    sentences = []
+    for number, (begin, seconds_long) in enumerate(said):
+        dsp.write_wav(folder / f"s{number}.wav", hum(seconds_long))
+        sentences.append(
+            Sentence(text="x", spoken="x", start=begin, end=begin + seconds_long, file=f"s{number}.wav")
+        )  # fmt: skip
+    whole = timeline.scenes[1].model_copy(update={"scene": 1, "start": 0.0, "seconds": length, "sentences": sentences})
+    frames = [(1, round(length * 24))]
+    return timeline.model_copy(update={"scenes": [whole], "frames": frames, "lift": 0.6 * length})
+
+
+@pytest.mark.parametrize("mood", ["pulse", "dusk", "glass"])
+@pytest.mark.parametrize(
+    "said",
+    [
+        [(0.3, 1.6), (8.3, 1.6), (16.3, 1.6)],  # a fifth of the film
+        [(0.3, 2.4), (8.3, 2.4), (16.3, 2.4)],  # three tenths
+        [(0.3, 3.2), (8.3, 3.2), (16.3, 3.2)],  # two fifths
+        [(0.3, 1.8), (21.5, 1.6)],  # a long scene without narration
+        [(0.3, 0.5)],
+    ],
+)
+def test_a_film_with_little_speech_is_loud_enough(film, said, mood):
+    folder, timeline = film
+    result = heard(folder, quiet_film(folder, timeline, said).model_copy(update={"music": mood}))
+    assert [c for c in result.checks if not c[1]] == []
+
+
+@pytest.mark.parametrize("hz", [160, 200, 230, 250, 1000])
+def test_the_voice_is_not_taken_for_the_tone(film, hz):
+    """A change in the first sentence and three more behind it. The voice, a hum at 190 Hz, has parts near the tone."""
+    folder, timeline = film
+    sentences = []
+    for number, begin in enumerate((1.3, 4.6, 6.0, 7.4)):
+        name = f"v{number}.wav"
+        dsp.write_wav(folder / name, hum(1.2))
+        sentences.append(Sentence(text="x", spoken="x", start=begin, end=begin + 1.2, file=name))
+    first = scene(hz=hz, start=0, end=180, seconds=9.2, glide=(1.9, 3.6), sentences=sentences, speed=1.0)
+    alone = timeline.model_copy(update={"scenes": [first], "frames": [(1, 221)], "events": [], "lift": 5})
+    checks = {name: (passed, actual) for name, passed, _, actual in heard(folder, alone).checks}
+    assert checks["tone_scene_1"] == (True, "0.00")
+
+
+def test_a_tone_that_never_changes_is_checked_too(film):
+    folder, timeline = film
+    first = scene(start=180, end=180, glide=None, sentences=[], speed=None)
+    silent = timeline.model_copy(update={"scenes": [first], "frames": [(1, 144)], "events": []})
+    assert "tone_scene_1" in {name for name, passed, *_ in heard(folder, silent).checks if passed}
+
+
+def test_effects_step_back_when_the_voice_speaks(film):
+    """The first stroke is loud, and its second half lies under the first word."""
+    folder, timeline = film
+    said = quiet_film(folder, timeline, [(0.24, 2.0)], length=6.0).model_copy(update={"music": None})
+    sound, voice, *_ = mixer.mix(folder, said.model_copy(update={"events": [Event(at=0.0, kind="stroke")]}))
+    rest = sound.mean(axis=1) - voice
+    level = dsp.levels(rest, 50)
+    assert level[:4].max() > level[6:10].max() + 9
 
 
 def test_a_film_without_a_voice_gets_the_music_to_the_front(film):
@@ -266,15 +352,25 @@ def test_a_few_strokes_are_not_blown_up(film):
     )
     sound, _, target, about = mixer.mix(folder, quiet)
     assert (target, about) == (None, None)
-    assert dsp.true_peak(sound) < -8
-    assert "nothing is heard" in heard(folder, quiet).warnings[0]
+    assert dsp.true_peak(sound) < 0
+    assert dsp.momentary(sound) < -13
+    assert heard(folder, quiet).warnings == []  # nobody speaks and no music is wanted: that is no fault
+
+
+def test_total_silence_is_no_fault_when_it_is_asked_for(film):
+    folder, timeline = film
+    nothing = [timeline.scenes[1].model_copy(update={"sentences": [], "start": 0.0})]
+    silent = timeline.model_copy(update={"scenes": nothing, "music": None, "frames": [(1, 144)], "events": []})
+    result = heard(folder, silent)
+    assert [c for c in result.checks if not c[1]] == []
+    assert result.warnings == []
 
 
 def test_sharp_s_sounds_are_taken_back_and_vowels_are_not():
     vowel = hum(1.0)
     noise = dsp.band(np.random.default_rng(1).standard_normal(RATE // 4), 5000, 9000)
     speech = np.concatenate([vowel, dsp.edges(noise * 0.25 / np.abs(noise).max(), 0.02, 0.02), vowel])
-    calmed = mixer.deess(speech)
+    calmed = mixer.deess(mixer.deess(speech), mixer.HISS_BAND, over_db=-24.0, most_db=6.0)
     s_sound, first = slice(RATE + 3000, RATE + 9000), slice(0, RATE - 3000)
     assert dsp.levels(calmed[s_sound], 100).max() < dsp.levels(speech[s_sound], 100).max() - 3
     assert np.abs(calmed[first] - speech[first]).max() < 0.02 * np.abs(speech[first]).max()

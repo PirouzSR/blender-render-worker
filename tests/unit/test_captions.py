@@ -3,7 +3,7 @@ import time
 
 import pytest
 
-from app.captions import CAPTION_EM_PX, MAX_LINE_PX, build_cues, slowest_reading_speed, to_srt
+from app.captions import CAPTION_EM_PX, MAX_LINE_PX, build_cues, sentence_blocks, slowest_reading_speed, to_srt
 from app.encode import to_ass
 from app.models import ProductionBrief
 
@@ -85,3 +85,27 @@ def test_missing_letters_are_named(bold):
     assert bold.missing(["Plain text, 180\u00b0", "\u03bb = 3.4 m"]) == []
     assert bold.missing(["a\x00b\ufeff\u200b"]) == ["\x00", "\u200b", "\ufeff"]
     assert bold.missing(["wave \U0001f30a", "\u6ce2"]) == ["\u6ce2", "\U0001f30a"]
+
+
+@pytest.mark.parametrize(
+    "kept",
+    ["1.46 ms.", "99.7 %", "5–10 kW", "× 230 V", "± 5 %", "≈ 0.5 m", "−325 V", "50 cm", "180 degrees", "1,000 Hz"],
+)
+def test_a_number_stays_with_its_unit(kept, bold):
+    """Wherever the line ends: the words before it are made longer and longer."""
+    for filler in range(1, 40):
+        sentence = f"{'i' * filler} and then it takes about {kept} until the next one comes"
+        blocks = sentence_blocks(sentence, bold, glue=True)
+        assert any(kept in line for block in blocks for line in block), blocks
+        assert " ".join(line for block in blocks for line in block) == sentence
+        assert all(bold.width(line, CAPTION_EM_PX) <= MAX_LINE_PX for block in blocks for line in block)
+
+
+def test_silent_films_keep_their_captions(bold):
+    def torn(glue: bool) -> int:
+        texts = [f"{'i' * n} and then it takes about 1.46 ms until the next one comes" for n in range(1, 40)]
+        found = [sentence_blocks(text, bold, glue=glue) for text in texts]
+        return sum(line.endswith("1.46") for blocks in found for block in blocks for line in block)
+
+    assert torn(glue=False) > 0
+    assert torn(glue=True) == 0

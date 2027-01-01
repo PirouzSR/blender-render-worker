@@ -21,12 +21,14 @@ class Shape(Record):
     """Everything the timing of a scene depends on, apart from the length of its sentences."""
 
     seconds: float = Field(description="As the brief asks for")
+    lead: float = Field(description="Silence before the first word")
     first: bool
     final: bool
     tone: bool
     change: int | None = Field(
         description="Sentence with which the phase starts to change, from 0. None: nothing changes"
     )
+    join: int | None = Field(description="Sentence with which wave B comes in, from 0. None: it does not wait for one")
 
 
 class SentenceText(Record):
@@ -94,8 +96,10 @@ class SceneTimes(Record):
     asked_seconds: float
     seconds: float
     speed: float | None = Field(description="Of the voice; None without a voice")
-    join: tuple[float, float] | None = Field(description="Wave B comes in, only in scenes with a tone")
+    draw: tuple[float, float] | None = Field(description="The curves are drawn, only at the start of a film")
+    join: tuple[float, float] | None = Field(description="Wave B comes in")
     glide: tuple[float, float] | None = Field(description="The phase changes")
+    arrivals: list[float] | None = Field(description="Of the points of a takeaway and its caveat, with a voice")
     tone: Tone | None
     sentences: list[Sentence]
 
@@ -118,6 +122,7 @@ class Timeline(Record):
     cues: list[Cue]
     events: list[Event]
     lift: float = Field(description="Where the music rises")
+    opening_hum: float | None = Field(description="So long the first tone of the film is heard before the first word")
     music: str | None
     music_seed: int
 

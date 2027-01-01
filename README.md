@@ -7,7 +7,7 @@ before the job counts as done. Any automation tool that can send an HTTP request
 ![Three frames of the example film: two waves, their sum, and a closing list](docs/images/example.png)
 
 ```text
-your client ── POST /v1/jobs ──▶ worker ──▶ voice ──▶ Blender 5.2 LTS ──▶ mix ──▶ FFmpeg ──▶ QC ──▶ final.mp4
+your client ── POST /v1/jobs ──▶ worker ──▶ voice ──▶ mix ──▶ Blender 5.2 LTS ──▶ FFmpeg ──▶ QC ──▶ final.mp4
             ◀─ GET /v1/jobs/… ──
 ```
 

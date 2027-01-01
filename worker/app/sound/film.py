@@ -1,4 +1,5 @@
-"""The sound of a film from the worker's side: fixes the times before the render, has everything mixed after it."""
+"""The sound of a film from the worker's side: fixes the times and has everything mixed before the first picture, so that
+a fault in the sound costs seconds and not a render."""
 
 from __future__ import annotations
 
@@ -16,7 +17,7 @@ from ..models import AudioInfo, ProductionBrief, SceneSound
 from ..procs import JobLog, StopSignal, run
 from ..render import raise_if_stopped
 from ..store import sha256_file, write_atomic
-from . import music, speech
+from . import check, dsp, music, speech
 from .records import Mix, SpeechRequest, Timeline
 from .timeline import build
 
@@ -29,7 +30,8 @@ def prepare(
     """Speaks the narration and fixes the time of everything. After a restart it finds both and changes nothing."""
     folder = speech.folder(job_dir)
     folder.mkdir(exist_ok=True)
-    texts = speech.texts(brief, font)
+    doubts: list[str] = []
+    texts = speech.texts(brief, font, doubts)
     spoken = None
     if texts:
         request = SpeechRequest(voice=speech.VOICES[brief.audio.voice], scenes=texts)
@@ -40,6 +42,7 @@ def prepare(
         seed = music.seed_for(brief.job_id)
         mood = {"auto": music.mood_for(seed), "none": None}.get(brief.audio.music, brief.audio.music)
         timeline = build(brief, texts, spoken, build_cues(brief, font), spoken_sha, mood, seed)
+        timeline.warnings[:0] = doubts
         write_atomic(folder / "timeline.json", timeline.model_dump_json(indent=1) + "\n")
     return timeline, _info(brief, timeline, spoken.voice if spoken else None)
 
@@ -92,11 +95,23 @@ def mix(settings: Settings, job_dir: Path, log: JobLog, stop: StopSignal) -> Mix
         stop=stop, cwd=Path(__file__).resolve().parents[2],
     )  # fmt: skip
     raise_if_stopped(finished)
+    speech.raise_if_disk_is_full(finished)
     done = _mixed(folder, digest) if finished.ok else None
     if done is None:
         cause = finished.tail[-1] if finished.tail else "no output"
         raise JobError("mix_failed", f"the sound could not be put together: {finished.describe()}: {cause[:300]}")
     return done
+
+
+def rehearse(job_dir: Path, timeline: Timeline, mixed: Mix) -> None:
+    """The checks of the finished film on the mix, before hours are spent on its pictures."""
+    folder = speech.folder(job_dir)
+    sound, voice = (dsp.read_wav(folder / name) for name in ("mix.wav", "voice.wav"))
+    heard = check.listen(timeline, mixed, sound, voice, mixed.lufs, mixed.true_peak_dbtp)
+    if failed := [f"{name}: {actual} instead of {expected}" for name, ok, expected, actual in heard.checks if not ok]:
+        quiet = mixed.target_lufs is not None and mixed.lufs < mixed.target_lufs - check.LOUDNESS_ROOM
+        advice = "; say more, or shorten the scenes in which hardly anybody speaks" if quiet else ""
+        raise JobError("mix_failed", f"the sound does not pass its checks: {'; '.join(failed)}{advice}")
 
 
 def _mixed(folder: Path, timeline_sha: str) -> Mix | None:
@@ -126,5 +141,5 @@ def loudness_of(settings: Settings, video: Path, decoded: Path, log: JobLog, sto
     values = [pattern.findall(text) for pattern in (_LOUDNESS, _PEAK)]
     if not finished.ok or not all(values):
         raise JobError("qc_unreadable", f"the sound of the finished file cannot be measured: {finished.describe()}")
-    lufs, peak = (float(found[-1]) for found in values)
+    lufs, peak = (max(float(found[-1]), dsp.SILENCE_DB) for found in values)  # FFmpeg says -inf for silence
     return lufs, peak

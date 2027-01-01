@@ -43,10 +43,13 @@ class Attempt:
 
 def build_plan(brief: ProductionBrief, settings: Settings, timeline: Timeline | None = None) -> dict[str, Any]:
     """The part of a brief that Blender sees: numbers and on-screen texts, all validated. In a film with sound also when
-    the phase changes and wave B comes in, because the picture follows the voice."""
+    something happens in a scene, because the picture follows the voice."""
     width, height = brief.resolution
     timings = (
-        [{"timing": {"glide": s.glide, "join": s.join}} for s in timeline.scenes]
+        [
+            {"timing": {"draw": s.draw, "join": s.join, "glide": s.glide, "arrivals": s.arrivals}}
+            for s in timeline.scenes
+        ]
         if timeline
         else [{}] * len(brief.scenes)
     )

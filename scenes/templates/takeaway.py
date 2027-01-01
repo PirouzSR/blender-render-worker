@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import math
 from typing import Any
 
 import bpy
@@ -21,12 +22,14 @@ def build(stage: Stage, segment: Segment, params: dict[str, Any]) -> None:
     fade_out = common.fades(stage, segment)["fade_out"]
     points, caveat = params["points"], params["caveat"]
 
-    def arrival(share: float) -> dict[str, Any]:
+    def arrival(number: int, share: float) -> dict[str, Any]:
         first = segment.first + round(share * segment.frames)
+        if segment.arrivals:  # with the voice
+            first = segment.first + math.ceil(segment.arrivals[number] * segment.fps - 1e-6)
         return {"first": first, "last": segment.last, "fade_out": fade_out}
 
     for i, point in enumerate(points):
-        y, timing = FIRST_ROW + i * ROW_STEP, arrival(law.POINT_FIRST + law.POINT_STEP * i)
+        y, timing = FIRST_ROW + i * ROW_STEP, arrival(i, law.POINT_FIRST + law.POINT_STEP * i)
         name, chip_x = f"{segment.first}_{i + 1}", style.SAFE_LEFT + CHIP_R
         stage.ring(
             f"CHIP_{name}", radius=CHIP_R, thickness=CHIP_R, x=chip_x, y=y, depth=0.0, color=style.WAVE_A, **timing
@@ -41,7 +44,8 @@ def build(stage: Stage, segment: Segment, params: dict[str, Any]) -> None:
         )  # fmt: skip
 
     if caveat:
-        y, timing = FIRST_ROW + len(points) * ROW_STEP + 26, arrival(law.CAVEAT_EXTRA + law.POINT_STEP * len(points))
+        y, count = FIRST_ROW + len(points) * ROW_STEP + 26, len(points)
+        timing = arrival(count, law.CAVEAT_EXTRA + law.POINT_STEP * count)
         margin = 16
         stage.text(
             f"TXT_caveat_{segment.first}", caveat, size=54, x=style.SAFE_LEFT + margin, y=y, color=style.TEXT,

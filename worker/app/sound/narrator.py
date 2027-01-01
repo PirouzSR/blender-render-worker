@@ -13,7 +13,7 @@ import importlib.metadata
 import json
 import os
 import sys
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from pathlib import Path
 
 import numpy as np
@@ -31,6 +31,8 @@ MODEL_RATE = 24_000
 _MOST_LETTERS = 380
 _BELOW_DB, _KEEP_BEFORE, _KEEP_AFTER = -42.0, 0.03, 0.06  # what counts as silence around a sentence, and what stays
 _LETTERS_PER_SECOND = (4.0, 30.0)  # outside of this the model has stumbled
+_TOO_FEW_TO_JUDGE = 10  # letters; "Why?" may take its time
+_BREATH = 0.10  # between the parts of a sentence that is too long for one
 
 
 class Faulty(RuntimeError):
@@ -56,8 +58,11 @@ class Narrator:
             raise Faulty("this model does not say when it speaks which sound")
         self._espeak = Espeak(espeakng_loader.get_library_path(), espeakng_loader.get_data_path())
 
-    def scene(self, text: SceneText) -> tuple[float, list[tuple[np.ndarray, list[float]]]]:
+    def scene(
+        self, text: SceneText, on_progress: Callable[[], None] = lambda: None
+    ) -> tuple[float, list[tuple[np.ndarray, list[float]]]]:
         """The speed and, for every sentence, its sound and the seconds at which its captions start."""
+        self._on_progress = on_progress
         speed, clips = 1.0, self._say(text, 1.0)
         for _ in range(3):  # the length does not follow the speed exactly
             faster = speed_for(text.shape, [len(clip) / RATE for clip, _ in clips])
@@ -72,27 +77,45 @@ class Narrator:
         said, group, letters = [], [], 0
         for sentence in text.sentences:
             sounds, starts = phonemes([Word(*word) for word in sentence.words], self._espeak)
+            marks = [starts[mark] for mark in sentence.marks]
             if group and letters + len(sounds) > _MOST_LETTERS:
                 said += self._breath(group, speed)
                 group, letters = [], 0
-            group.append((sounds, [starts[mark] for mark in sentence.marks]))
+            if len(sounds) > _MOST_LETTERS:
+                said.append(self._long(sounds, marks, speed))
+                continue
+            group.append((sounds, marks))
             letters += len(sounds) + 1
-        return said + self._breath(group, speed)
+        return said + (self._breath(group, speed) if group else [])
+
+    def _long(self, sounds: str, marks: list[int], speed: float) -> tuple[np.ndarray, list[float]]:
+        """One sentence in several breaths, for example a row of large numbers."""
+        sound, times = np.zeros(0), []
+        for begin, part in parts(sounds):
+            inside = [mark - begin for mark in marks if begin <= mark < begin + len(part) + 1]
+            clip, starts = self._breath([(part, inside)], speed)[0]
+            if len(sound):
+                sound = np.concatenate([sound, np.zeros(round(_BREATH * RATE))])
+            times += [len(sound) / RATE + start for start in starts]
+            sound = np.concatenate([sound, clip])
+        return sound, times
 
     def _breath(self, group: Sequence[tuple[str, list[int]]], speed: float) -> list[tuple[np.ndarray, list[float]]]:
         line = " ".join(sounds for sounds, _ in group)
         audio, _, timings = self._kokoro.create_timed(
             line, VOICE, speed, is_phonemes=True, trim=False, sentence_pause=0.0, clause_pause=0.0
         )
+        self._on_progress()
         known = [letter in self._kokoro.tokenizer.vocab for letter in line]
         if len(timings) != sum(known):
             raise Faulty(f"{len(timings)} times for {sum(known)} sounds")
         place = np.cumsum([0, *known])  # of a letter among the timings
         sound = dsp.double_rate(np.asarray(audio, np.float64))
-        rate = len(line) / max(len(sound) / RATE, 1e-3)
         if not np.isfinite(sound).all() or dsp.levels(sound).max() < -45:
             raise Faulty("the voice is silent")
-        if not _LETTERS_PER_SECOND[0] < rate < _LETTERS_PER_SECOND[1]:
+        rate = len(line) / max(len(_trim(sound)[0]) / RATE, 1e-3)
+        slowest = _LETTERS_PER_SECOND[0] if len(line) > _TOO_FEW_TO_JUDGE else 1.0
+        if not slowest < rate < _LETTERS_PER_SECOND[1]:
             raise Faulty(f"{rate:.1f} sounds per second in: {line[:60]}")
 
         begins, at = [], 0
@@ -109,9 +132,25 @@ class Narrator:
         for (_, marks), begin, first, last in zip(group, begins, cuts[:-1], cuts[1:], strict=True):
             clip, skipped = _trim(sound[first:last])
             starts = [timings[min(place[begin + mark], len(timings) - 1)].start for mark in marks]
-            inside = [max(start - first / RATE - skipped, 0.0) for start in starts]
-            clips.append((clip, [0.0, *(min(start, len(clip) / RATE) for start in inside[1:])]))
+            inside = [min(max(start - first / RATE - skipped, 0.0), len(clip) / RATE) for start in starts]
+            clips.append((clip, [0.0 if mark == 0 else at for mark, at in zip(marks, inside, strict=True)]))
         return clips
+
+
+def parts(sounds: str, most: int = _MOST_LETTERS) -> list[tuple[int, str]]:
+    """Pieces of a line with the place where each starts: cut behind a comma if there is one in the second half of what
+    fits, else between two words."""
+    found, begin = [], 0
+    while len(sounds) - begin > most:
+        piece = sounds[begin : begin + most]
+        cut = max(piece.rfind(f"{mark} ") + 1 for mark in ",;:—")
+        if cut < most // 2:
+            cut = piece.rfind(" ")
+        if cut <= 0:
+            cut = most
+        found.append((begin, sounds[begin : begin + cut]))
+        begin += cut + (sounds[begin + cut : begin + cut + 1] == " ")
+    return [*found, (begin, sounds[begin:])]
 
 
 def _quietest(sound: np.ndarray, begin: float, end: float) -> int:
@@ -142,7 +181,7 @@ def main(arguments: Sequence[str]) -> int:
         from .records import SentenceText, Shape
 
         text = SceneText(
-            scene=1, shape=Shape(seconds=5, first=True, final=True, tone=False, change=None),
+            scene=1, shape=Shape(seconds=5, lead=0.1, first=True, final=True, tone=False, change=None, join=None),
             sentences=[SentenceText(caption="Ready.", words=words, marks=[0], captions=[("Ready.",)])],
         )  # fmt: skip
         _, [(clip, _)] = narrator.scene(text)
@@ -155,7 +194,7 @@ def main(arguments: Sequence[str]) -> int:
     print(f"SPOKEN 0/{len(request.scenes)}", flush=True)
     narrator, scenes = Narrator(folder, threads), []
     for count, text in enumerate(request.scenes, 1):
-        speed, said = narrator.scene(text)
+        speed, said = narrator.scene(text, lambda count=count: print(f"SPOKEN a part of scene {count}", flush=True))
         clips = []
         for number, (clip, marks) in enumerate(said, 1):
             path = out / f"scene{text.scene:02d}_{number:02d}.wav"

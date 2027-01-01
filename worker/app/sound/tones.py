@@ -2,25 +2,30 @@
 
     y(t) = a sin(wt) + g(t) b sin(wt + p(t))
 
-p is the phase that the dial shows and g the share of wave B that is drawn. The level is one number for the whole scene, so
-what gets louder or softer does so because of the sum and nothing else.
+p is the phase that the dial shows and g the share of wave B that is drawn. One wave is about equally loud at every
+frequency and in every scene of a film. So what is louder or softer, also from scene to scene, is so because of the sum
+and nothing else.
 """
 
 from __future__ import annotations
+
+from collections.abc import Iterable
 
 import numpy as np
 
 from . import dsp
 from .dsp import Sound
-from .records import RATE, SceneTimes, Tone
+from .records import RATE, SceneTimes
 
 # A phone plays next to nothing below 300 Hz. A low tone becomes a hum with overtones up to HUM_TOP_HZ, and every part is
 # late by the same time. Only odd overtones, because half a wave of the tone has to be half a wave of each of them:
 # otherwise a copy that is turned upside down would not be the same as one that is late by half a wave.
 HUM_BELOW_HZ, HUM_TOP_HZ = 300.0, 800.0
-# Loudest moment of a scene in LUFS, next to a voice at -14. High tones are unpleasant long before they are loud.
-_COMFORT = ((300, -22), (1000, -26), (3000, -28), (5000, -30), (10_000, -32), (16_000, -34))
-ALONE_LOUDER_DB = 6.0  # in a film without a voice
+# The highest wave of a film, alone, in LUFS next to a voice at -14. Two of them together are 6 dB louder. Very high tones
+# are unpleasant before they are loud.
+_ONE_WAVE = ((1000, -28.5), (5000, -30.5), (10_000, -32), (16_000, -34))
+ALONE_LOUDER_DB = 3.0  # in a film without a voice
+OPENING_LOUDER_DB = 9.0
 ATTACK, RELEASE = 0.15, 0.20
 
 
@@ -58,32 +63,36 @@ def partials(hz: float) -> dict[int, float]:
     return {1: 1.0} | {k: 0.7 * min(1.0, (300 / (k * hz)) ** 2) for k in odd}
 
 
-def comfortable(hz: float) -> float:
-    return float(np.interp(np.log(hz), np.log([f for f, _ in _COMFORT]), [level for _, level in _COMFORT]))
+def level_of_one(hz: float) -> float:
+    return float(np.interp(np.log(hz), np.log([f for f, _ in _ONE_WAVE]), [level for _, level in _ONE_WAVE]))
 
 
-def _raw(tone: Tone, t: Sound, share: Sound, shift: Sound) -> Sound:
-    y = np.zeros_like(t)
-    for k, weight in partials(tone.hz).items():
-        turn = 2 * np.pi * k * tone.hz * t
-        y += weight * (tone.a * np.sin(turn) + tone.b * share * np.sin(turn + k * shift))
-    return y
+def highest(scenes: Iterable[SceneTimes]) -> float:
+    """The highest single wave of the film, to which all others are compared."""
+    return max((max(s.tone.a, s.tone.b) for s in scenes if s.tone), default=1.0)
 
 
-def sound(times: SceneTimes, louder_db: float = 0.0) -> Sound:
+def _sine(hz: float, t: Sound, shift: Sound | float = 0.0) -> Sound:
+    return sum(w * np.sin(2 * np.pi * k * hz * t + k * shift) for k, w in partials(hz).items())
+
+
+def _scale(hz: float) -> float:
+    """Brings a wave of height 1 to its level, measured on a steady second of it."""
+    return dsp.gain(level_of_one(hz) - dsp.momentary(_sine(hz, np.arange(RATE) / RATE)))
+
+
+def sound(times: SceneTimes, highest: float, louder_db: float = 0.0) -> Sound:
     """The whole scene from its first picture to its last."""
     tone = times.tone
     t = np.arange(round(times.seconds * RATE)) / RATE
-    y = _raw(tone, t, share_of_b(times, t), phase(times, t))
-    # The loudest moment, as a steady tone of one second.
-    weights = partials(tone.hz)
-    rough = sum((weight * height(times, t[::480], k)) ** 2 for k, weight in weights.items())
-    top = t[::480][int(np.argmax(rough))]
-    still = np.arange(RATE) / RATE
-    at = np.full_like(still, top)
-    loudest = dsp.momentary(_raw(tone, still, share_of_b(times, at), phase(times, at)))
-    y *= dsp.gain(comfortable(tone.hz) + louder_db - loudest)
-    return dsp.edges(y, ATTACK, RELEASE)
+    y = tone.a * _sine(tone.hz, t) + tone.b * share_of_b(times, t) * _sine(tone.hz, t, phase(times, t))
+    return dsp.edges(y * _scale(tone.hz) * dsp.gain(louder_db) / highest, ATTACK, RELEASE)
+
+
+def opening(hz: float, seconds: float) -> Sound:
+    """The sound that the film is about, which stops at once."""
+    y = _sine(hz, np.arange(round(seconds * RATE)) / RATE)
+    return dsp.edges(y * _scale(hz) * dsp.gain(OPENING_LOUDER_DB), 0.012, 0.010)
 
 
 def measured(x: Sound, hz: float) -> float:

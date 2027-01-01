@@ -12,6 +12,7 @@ CAPTION_EM_PX = 56
 MAX_LINE_PX = 660  # from the left edge of the safe area to the buttons that TikTok draws on the right
 MAX_LINES = 2
 
+GLUE = "\u00a0"  # str.split() would cut here, too, so words are split at " "
 _SENTENCE_END = re.compile(r"(?<=[.!?])\s+")
 
 
@@ -54,16 +55,29 @@ def _blocks(text: str, font: Font) -> list[tuple[str, ...]]:
     return [block for sentence in _SENTENCE_END.split(plain(text)) for block in sentence_blocks(sentence, font)]
 
 
-def sentence_blocks(sentence: str, font: Font) -> list[tuple[str, ...]]:
-    lines = _wrap(plain(sentence), font)
-    return [_balance(lines[i : i + MAX_LINES], font) for i in range(0, len(lines), MAX_LINES)]
+# A number belongs to what stands behind it, a unit or a sign, and a sign to the number behind it.
+_BEHIND_NUMBER = re.compile(
+    r"(?<=[\d½⅓⅔¼¾]) (?=[%°×·÷=≈±+−/]|(?:[^\W\d_]{1,4}|degrees?|percent)(?:[²³]|/[^\W\d_]{1,3}[²³]?)?(?![^\W\d_]))"
+)
+_BEFORE_NUMBER = re.compile(r"(?<=[×·÷=≈±+−~<>≤≥]) (?=[\d½⅓⅔¼¾.])")
+
+
+def sentence_blocks(sentence: str, font: Font, *, glue: bool = False) -> list[tuple[str, ...]]:
+    """With `glue` a number stays together with its unit, if the line is long enough for both. Silent films keep the
+    captions that they always had."""
+    text = plain(sentence)
+    if glue:
+        text = _BEFORE_NUMBER.sub(GLUE, _BEHIND_NUMBER.sub(GLUE, text))
+    lines = _wrap(text, font)
+    blocks = [_balance(lines[i : i + MAX_LINES], font) for i in range(0, len(lines), MAX_LINES)]
+    return [tuple(line.replace(GLUE, " ") for line in block) for block in blocks]
 
 
 def _balance(lines: list[str], font: Font) -> tuple[str, ...]:
     """Two lines of about the same length instead of a full one and a single word."""
     if len(lines) < 2:
         return tuple(lines)
-    words = " ".join(lines).split()
+    words = " ".join(lines).split(" ")
     breaks = [(" ".join(words[:i]), " ".join(words[i:])) for i in range(1, len(words))]
     return min(breaks, key=lambda pair: max(font.width(line, CAPTION_EM_PX) for line in pair))
 
@@ -73,7 +87,8 @@ def _wrap(sentence: str, font: Font) -> list[str]:
         return font.width(text, CAPTION_EM_PX) <= MAX_LINE_PX
 
     lines: list[str] = []
-    for word in sentence.split():
+    words = [part for word in sentence.split(" ") for part in ([word] if fits(word) else word.split(GLUE))]
+    for word in words:
         if lines and fits(f"{lines[-1]} {word}"):
             lines[-1] += f" {word}"
             continue

@@ -105,6 +105,15 @@ def test_the_settings_of_the_catalog_app_exist():
     assert [name for name in names if f'"{name}"' not in config] == []
 
 
+def test_added_licence_texts_reach_the_image_and_the_notices():
+    notices = (ROOT / "THIRD_PARTY_NOTICES.md").read_text(encoding="utf-8")
+    files = sorted((ROOT / "worker/licenses").iterdir())
+    assert files
+    assert all(f"/opt/render-worker/licenses/{file.name}" in notices for file in files)
+    assert "COPY worker/licenses /opt/render-worker/licenses" in (ROOT / "worker/Dockerfile").read_text("utf-8")
+    assert "!worker/licenses" in (ROOT / ".dockerignore").read_text("utf-8").splitlines()
+
+
 # --- assets ---------------------------------------------------------------------------------------
 
 

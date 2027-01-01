@@ -28,7 +28,7 @@ from .sound.words import sentences
 JOB_ID_PATTERN = r"^[A-Za-z0-9][A-Za-z0-9_-]{2,79}$"
 JobId = Annotated[str, StringConstraints(pattern=JOB_ID_PATTERN)]
 
-MAX_DURATION_SECONDS = 90
+MIN_DURATION_SECONDS, MAX_DURATION_SECONDS = 5, 90
 MAX_SCENES = 12
 # Music that the worker composes itself, see app/sound/music.py. "auto" picks one of them by the job_id.
 MOODS = ("notebook", "pulse", "glass", "clockwork", "dusk", "sunrise")
@@ -113,7 +113,7 @@ class _WaveScene(_SceneBase):
         description="Real frequency of the waves, only for scenes about sound: both waves are then heard as one tone",
     )  # fmt: skip
     change_sentence: int | None = Field(
-        default=None, ge=1, le=50,
+        default=None, strict=True, ge=1, le=50,
         description="Number of the sentence with which the phase starts to change, if the worker shall not choose it",
     )  # fmt: skip
 
@@ -121,11 +121,8 @@ class _WaveScene(_SceneBase):
     def _change_is_said(self) -> Self:
         if self.change_sentence is not None:
             count = len(sentences(self.narration)) if self.narration else 0
-            if self.change_sentence > max(count - 1, min(count, 1)):
-                raise ValueError(
-                    f"change_sentence is {self.change_sentence}, but the change has to be over before the last of the "
-                    f"{count} sentence(s) starts"
-                )
+            if self.change_sentence > count:
+                raise ValueError(f"change_sentence is {self.change_sentence}, but there are {count} sentence(s)")
         return self
 
 
@@ -168,6 +165,14 @@ class Audio(Strict):
         default=True, strict=True, description="Quiet pencil and paper sounds for what happens in the picture"
     )
     pronunciations: list[Pronunciation] = Field(default_factory=list, max_length=20)
+    tighten: bool = Field(
+        default=True, strict=True,
+        description="End a narrated scene soon after its last word instead of filling the time that was asked for",
+    )  # fmt: skip
+    key_scene: int | None = Field(
+        default=None, strict=True, ge=1, le=MAX_SCENES,
+        description="Number of the scene with the key moment, where the music rises; null lets the worker choose",
+    )  # fmt: skip
 
     @field_validator("pronunciations")
     @classmethod
@@ -207,7 +212,9 @@ class ProductionBrief(Strict):
 
     job_id: JobId
     topic: Annotated[str, StringConstraints(strip_whitespace=True, min_length=3, max_length=200)]
-    duration_seconds: float = Field(ge=5, le=MAX_DURATION_SECONDS, description="Exactly the sum of the scenes")
+    duration_seconds: float = Field(
+        ge=MIN_DURATION_SECONDS, le=MAX_DURATION_SECONDS, description="Exactly the sum of the scenes"
+    )
     aspect_ratio: Literal["9:16"] = "9:16"
     resolution: Resolution = Field(
         default=(1080, 1920), json_schema_extra={"enum": [list(size) for size in RESOLUTIONS]}
@@ -253,6 +260,8 @@ class ProductionBrief(Strict):
                 raise ValueError(f"scene {number} has a tone_hz, but the brief has no audio")
             if scene.change_sentence is not None and not self.narrated:
                 raise ValueError(f"scene {number} has a change_sentence, but the brief has no voice")
+        if self.audio and (self.audio.key_scene or 0) > len(self.scenes):
+            raise ValueError(f"audio.key_scene is {self.audio.key_scene}, but there are {len(self.scenes)} scene(s)")
         if self.audio and self.audio.voice != "none":
             if not self.narrated:
                 raise ValueError("audio.voice needs a narration in at least one scene; the script is not spoken")
@@ -365,7 +374,7 @@ class SceneSound(Strict):
 
     scene: int = Field(description="Counted from 1")
     asked_seconds: float = Field(description="As in the brief")
-    seconds: float = Field(description="In the film; longer when the narration needed the time")
+    seconds: float = Field(description="In the film: what the narration needs, if it has one")
     speech_start: float | None = Field(
         description="First word, in seconds from the start of the film; null without a voice"
     )
@@ -383,7 +392,7 @@ class AudioInfo(Strict):
     music_bpm: float | None
     effects: bool
     tones_hz: list[float]
-    duration_seconds: float = Field(description="Of the film, which can be longer than the brief asked for")
+    duration_seconds: float = Field(description="Of the film, which can be shorter or longer than the brief")
     lufs: float | None = Field(description="Loudness of the finished film; null until it is measured")
     true_peak_dbtp: float | None
     scenes: list[SceneSound]

@@ -40,6 +40,7 @@ logger = logging.getLogger("worker")
 MAX_READING_SPEED = 21  # characters per second
 _MANIFEST_INTERVAL_S = 1.0
 _RETRY_S = 30.0
+_VOICE_RETRY_S = 300.0  # so long after a failed check of the voice it is tried again, when there is nothing else to do
 # Room for a point next to its number, and the smallest size (scenes/templates/takeaway.py, scenes/lib/style.py).
 POINT_WIDTH_PX, POINT_MIN_EM_PX = 564, 44
 _ARTIFACTS: tuple[tuple[str, str, str], ...] = (
@@ -217,12 +218,19 @@ class Worker:
             with self._changed:
                 # On a full disk jobs wait here; started, each of them would fail for good.
                 while not self._stopping.is_set() and (not self._queue or self._disk_is_low()):
-                    self._changed.wait(_RETRY_S if self._queue else None)
+                    ill = first and not self._queue and self.diagnostics.voice.state == "unavailable"
+                    if not self._changed.wait(_RETRY_S if self._queue else _VOICE_RETRY_S if ill else None) and ill:
+                        break
                 if self._stopping.is_set():
                     return
-                job_id = self._queue.popleft()
-                signal = self._active[job_id] = self._cancelled.pop(job_id, None) or StopSignal()
-                self.job_problems.pop(job_id, None)
+                job_id = None
+                if self._queue and not self._disk_is_low():
+                    job_id = self._queue.popleft()
+                    signal = self._active[job_id] = self._cancelled.pop(job_id, None) or StopSignal()
+                    self.job_problems.pop(job_id, None)
+            if job_id is None:
+                self._try_voice_again()
+                continue
             problem, again = None, False
             try:
                 self._process(job_id, signal)
@@ -244,6 +252,12 @@ class Worker:
                         self._cancelled[job_id] = signal
                     if not self._stopping.is_set():
                         self._changed.wait(_RETRY_S)
+
+    def _try_voice_again(self) -> None:
+        try:
+            self.diagnostics.check_voice(self._stopping)
+        except Exception:
+            logger.exception("the check of the voice failed")
 
     def _process(self, job_id: str, stop: StopSignal) -> None:
         manifest = self.store.load(job_id)
@@ -276,22 +290,28 @@ class Worker:
             brief = self.store.brief(job_id)
         except CorruptJob as error:
             raise JobError("brief_unreadable", str(error)) from error
-        timeline = None
-        if brief.audio:  # the narration first: picture and captions follow it
+        timeline = mixed = None
+        if brief.audio:  # the whole sound first: picture and captions follow it, and its faults show early
             timeline, audio = film.prepare(self.settings, brief, self._fonts[1], job_dir, log, stop)
+            if audio.voice_model:
+                self.diagnostics.voice_worked(audio.voice_model)
             brief = film.as_timed(brief, timeline)
             self._note_audio(job_id, audio, brief.total_frames)
             for text in timeline.warnings:
                 self._warn(job_id, log, text)
+            mixed = film.mix(self.settings, job_dir, log, stop)
+            film.rehearse(job_dir, timeline, mixed)
         cues = timeline.cues if timeline else build_cues(brief, self._fonts[1])
         write_atomic(job_dir / "exports" / "captions.srt", to_srt(cues))
         speed = slowest_reading_speed(cues)
         if speed > MAX_READING_SPEED:
             self._warn(job_id, log, f"captions ask for up to {speed:.0f} characters per second; shorten the text")
-        for scene in brief.scenes:
+        for number, scene in enumerate(brief.scenes):
             if isinstance(scene, TakeawayScene) and scene.params.caveat:
                 # It comes last and stays to the end of the scene, see scenes/templates/takeaway.py.
                 seconds = scene.duration_seconds * (0.88 - 0.10 * len(scene.params.points))
+                if timeline and timeline.scenes[number].arrivals:
+                    seconds = scene.duration_seconds - timeline.scenes[number].arrivals[-1]
                 if len(scene.params.caveat) / seconds > MAX_READING_SPEED:
                     self._warn(job_id, log, f"a caveat is on screen for only {seconds:.1f} s; make its scene longer")
 
@@ -309,7 +329,6 @@ class Worker:
         )
 
         self._enter(job_id, JobStatus.ENCODING, log, stop)
-        mixed = film.mix(self.settings, job_dir, log, stop) if timeline else None
         sound = speech.folder(job_dir) / "mix.wav" if mixed else None
         video = encode(self.settings, brief, job_dir, frames_dir, cues, log, stop, sound)
 
@@ -350,7 +369,7 @@ class Worker:
     def _note_audio(self, job_id: str, audio: AudioInfo, frames: int) -> None:
         def change(manifest: JobManifest) -> None:
             manifest.audio = audio
-            manifest.progress.frames_total = frames  # a scene may have become longer
+            manifest.progress.frames_total = frames  # a scene may have become shorter or longer
 
         self.store.update(job_id, change)
 

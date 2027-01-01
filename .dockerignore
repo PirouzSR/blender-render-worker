@@ -4,6 +4,7 @@
 !assets/fonts
 !worker/app
 !worker/egl
+!worker/licenses
 !worker/requirements.txt
 !LICENSE
 !THIRD_PARTY_NOTICES.md

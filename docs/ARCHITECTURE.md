@@ -8,8 +8,8 @@ How a job runs, and the reasons behind the main decisions.
    Only then does it answer 202.
 2. One render thread takes jobs in order. The voice, Blender, the mixer and FFmpeg run as separate processes with
    fixed argument lists and time limits.
-3. If the brief has `audio`, the voice speaks first, and the lengths of the sentences fix all times; see
-   [sound](SOUND.md).
+3. If the brief has `audio`, the voice speaks first, and the lengths of the sentences fix all times. Then the sound is
+   mixed and checked; see [sound](SOUND.md).
 4. Blender builds the scene from `plan.json`, which holds only validated numbers and texts. Before the first
    frame, it measures its own scene: do the curves follow the wave equation to half a pixel, does the
    hatching stand still, end at the curve and spare the texts, are all texts inside the safe area, large enough and

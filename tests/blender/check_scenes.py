@@ -201,9 +201,9 @@ def hatching_holds_for_random_waves():
         assert error < 0.4, (error, params)
 
 
-def timed(join=(0.75, 1.15), glide=(1.4, 2.5)):
+def timed(join=(0.75, 1.15), glide=(1.4, 2.5), draw=None):
     """Both wave scenes as in a film with sound: B comes in after a moment and the phase follows the voice."""
-    timing = {"join": join, "glide": glide}
+    timing = {"join": join, "glide": glide, "draw": draw}
     scenes = [
         {"template": template, "first": 96 * i + 1, "last": 96 * i + 96, "timing": timing,
          "params": WAVES | {"headline": "Waves", "phase_start_deg": 180.0, "phase_end_deg": 216.0}}
@@ -257,6 +257,48 @@ def wave_b_at_the_wrong_moment():
     for curve in stage.curves:
         curve.segment.join = (0.1, 0.2)
     expect("physics_mismatch", lambda: audit.run(stage))
+
+
+def the_first_curves_are_drawn():
+    """From left to right, and everything that stands on them comes with the pen."""
+    stage = timed(join=None, draw=(-0.1, 0.7))
+    assert len(audit.run(stage)["curves"]) == 5
+    for number in (0, 1):
+        first, ends = 96 * number + 1, []
+        curves = [c for c in stage.curves if c.segment.first == first]
+        for frame in (0, 6, 12, 17, 60):
+            stage.scene.frame_set(first + frame)
+            for curve in curves:
+                evaluated, mesh = audit._evaluated(curve.obj)
+                ends.append(max(v.co.x for v in mesh.vertices) / common.DRAWN_WIDTH + 0.5)
+                evaluated.to_mesh_clear()
+                if curve.hatching:
+                    evaluated, mesh = audit._evaluated(curve.hatching)
+                    right = max((v.co.x for v in mesh.vertices), default=-10) / common.DRAWN_WIDTH + 0.5
+                    evaluated.to_mesh_clear()
+                    # A line of the hatching is made of pieces of up to 20 px.
+                    assert right < ends[-1] + 0.02, (frame, right, ends[-1])
+        shares = [0.125, 0.4375, 0.75, 1.0, 1.0]
+        expected = [share for share in shares for _ in curves]
+        assert all(abs(x - y) < 0.011 for x, y in zip(ends, expected, strict=True)), ends
+    dots = [o for o in stage.scene.objects if o.name.startswith(("DOT_", "PROBE_"))]
+    assert dots
+    for frame, hidden in ((97, True), (97 + 90, False)):
+        stage.scene.frame_set(frame)
+        assert {o.hide_render for o in dots if o.name.endswith("_97")} == {hidden}, frame
+
+
+def points_arrive_with_the_voice():
+    plan = copy.deepcopy(PLAN)
+    plan["scenes"] = [plan["scenes"][2] | {"first": 1, "last": 96, "timing": {"arrivals": [0.5, 1.25, 2.0]}}]
+    stage = fresh(plan)
+    audit.run(stage)
+    for name, first in (("TXT_point_1_1", 13), ("TXT_point_1_2", 31), ("TXT_caveat_1", 49)):
+        seen = []
+        for frame in (first - 1, first):
+            stage.scene.frame_set(frame)
+            seen.append(not stage.scene.objects[name].hide_render)
+        assert seen == [False, True], (name, seen)
 
 
 def text_outside():
@@ -407,7 +449,7 @@ CHECKS = [
     hatching_crosses_its_curve, hatching_leans_the_wrong_way, hatching_tells_a_from_b, hatching_leaves_a_text_free,
     hatching_holds_for_every_wave_a_brief_can_ask_for, hatching_holds_where_a_line_only_touches_the_curve,
     hatching_holds_for_random_waves, a_film_with_sound_follows_its_times, the_sum_grows_while_b_comes_in,
-    wave_b_at_the_wrong_moment, letters_the_font_lacks_are_replaced, a_change_of_scene_is_no_empty_picture, text_outside, text_on_text, tiny_text,
+    wave_b_at_the_wrong_moment, the_first_curves_are_drawn, points_arrive_with_the_voice, letters_the_font_lacks_are_replaced, a_change_of_scene_is_no_empty_picture, text_outside, text_on_text, tiny_text,
     text_that_cannot_fit, ordinary_texts_fit, room_for_a_point_is_what_the_worker_checks, no_graphics_card, finished_frames_are_kept_and_broken_ones_redone, empty_picture_is_noticed,
     both_engines_draw_the_same,
 ]  # fmt: skip

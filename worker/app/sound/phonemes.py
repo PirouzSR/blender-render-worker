@@ -59,7 +59,7 @@ def for_model(espeak_letters: str) -> str:
 
 def _spelling(word: Word) -> str:
     if word.letter:
-        return "eigh"
+        return f"eigh{word.text[1:]}"  # also in "A's"
     return "-".join(_RESPELLED.get(part.lower(), part) for part in word.text.split("-"))
 
 

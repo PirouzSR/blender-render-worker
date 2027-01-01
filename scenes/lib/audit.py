@@ -60,7 +60,8 @@ def _check_hatching(curve: Curve, texts: list[tuple[Item, Box]]) -> dict[str, An
     spacing = style.HATCH_PITCH_PX * math.sqrt(2)  # of the lines, along the axis
     axis_y, reach = CANVAS_H / 2 - curve.obj.location.z / PX, (curve.a + curve.b) / PX
     holes = boxes_on_area([box for item, box in texts if item.during(segment)], axis_y, reach)
-    frames = _samples(segment.b_whole if curve.joins else segment.first, segment.last)  # before that, no area to fill
+    # Before that, there is no area to fill.
+    frames = _samples(max(segment.b_whole if curve.joins else segment.first, segment.drawn()), segment.last)
     # The next frame too: a slip by whole distances between two samples would look like standing still.
     frames = sorted({*frames, *(frame + 1 for frame in frames[:-1])})
     worst, shares = 0.0, []

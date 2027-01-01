@@ -57,7 +57,7 @@ def test_film_with_everything(run, voice):
     assert audio.tones_hz == [1000]
     assert audio.lufs == pytest.approx(-14, abs=1)
     assert audio.true_peak_dbtp <= -1.5
-    assert audio.scenes[0].spoken == "Wave A is a tone. Now B gets late. It is gone."
+    assert audio.scenes[0].spoken == "Is wave A a tone? Now B gets late. It is gone."
     assert audio.scenes[0].speech_start < 0.3
     assert "timeline" in {a.kind for a in manifest.artifacts}
     checks = {c["name"]: c["passed"] for c in json.loads((folder / "qc.json").read_text())["checks"]}
@@ -105,6 +105,7 @@ def test_too_long_narration_fails_before_the_render(run, voice, blender):
         {"voice": "none", "music": "none"},
         {"music": "none", "effects": False},
         {"voice": "none", "music": "none", "effects": False},
+        {"tighten": False, "key_scene": 2},
     ],
 )
 def test_every_choice_makes_a_film(run, voice, audio):
@@ -113,6 +114,36 @@ def test_every_choice_makes_a_film(run, voice, audio):
     assert voice.calls == (0 if audio.get("voice") == "none" else 1)
     assert manifest.audio.music == (None if audio.get("music") == "none" else manifest.audio.music)
     assert np.abs(decoded(folder)).max() > 0.01
+
+
+def test_a_film_may_be_silent_on_request(run, spoken):
+    scenes = copy.deepcopy(spoken["scenes"])
+    del scenes[0]["tone_hz"]
+    manifest, folder = run({"audio": {"voice": "none", "music": "none", "effects": False}, "scenes": scenes})
+    assert manifest.status is JobStatus.SUCCEEDED, manifest.error
+    assert not decoded(folder).any()
+    assert (manifest.audio.lufs, manifest.audio.true_peak_dbtp) == (None, None)
+    report = json.loads((folder / "qc.json").read_text())
+    assert report["passed"]
+    assert (report["lufs"], report["true_peak_dbtp"]) == (None, None)
+
+
+def test_bad_sound_fails_before_the_render(run, blender, monkeypatch):
+    """Not after it: the render takes an hour, the mix seconds."""
+    monkeypatch.setattr("app.sound.check.LOUDNESS_ROOM", 0.0)
+    manifest, folder = run()
+    assert (manifest.status, manifest.error.code) == (JobStatus.FAILED, "mix_failed")
+    assert "loudness: -1" in manifest.error.message
+    assert blender.calls == []
+    assert (folder / "audio/mix.wav").exists()
+
+
+def test_what_may_sound_wrong_is_said(run, spoken):
+    scenes = copy.deepcopy(spoken["scenes"])
+    scenes[1]["narration"] = "Only the NAVE works here."
+    manifest, _ = run({"scenes": scenes})
+    assert manifest.status is JobStatus.SUCCEEDED, manifest.error
+    assert [w for w in manifest.warnings if "scene 2" in w and "NAVE" in w and "audio.pronunciations" in w]
 
 
 def test_a_brief_without_audio_is_silent_and_drawn_as_before(run, voice, spoken):
@@ -142,12 +173,57 @@ def test_a_broken_voice_fails_the_job_with_its_reason(run, voice, blender):
     assert blender.calls == []
 
 
-def test_a_hanging_voice_does_not_hang_the_worker(run, voice):
-    voice.faults(runs=["hang"])
+@pytest.mark.parametrize(
+    ("fault", "reason"), [("hang", "said nothing new for 1 s, a quarter of"), ("slow", "did not finish within 4 s")]
+)
+def test_a_hanging_voice_does_not_hang_the_worker(run, voice, fault, reason):
+    voice.faults(runs=[fault])
     began = time.monotonic()
-    manifest, _ = run(speech_timeout_s=2)
+    manifest, _ = run(speech_timeout_s=4)
     assert (manifest.status, manifest.error.code) == (JobStatus.FAILED, "voice_timeout")
+    assert reason in manifest.error.message
+    assert "SPEECH_TIMEOUT_SECONDS" in manifest.error.message
     assert time.monotonic() - began < 30
+
+
+def test_a_full_disk_is_not_the_fault_of_the_voice(run, voice, monkeypatch):
+    """The job waits for space and then goes on."""
+    monkeypatch.setattr("app.worker._RETRY_S", 0.2)
+    voice.faults(runs=["full", "full"])
+    manifest, folder = run()
+    assert manifest.status is JobStatus.SUCCEEDED, manifest.error
+    assert voice.calls == 3
+    assert "attempt 1 to speak failed" not in (folder / "worker.log").read_text()
+
+
+def test_a_voice_that_was_ill_is_tried_again(settings, spoken, voice, monkeypatch):
+    monkeypatch.setattr("app.worker._VOICE_RETRY_S", 0.2)
+    voice.faults(missing=True)
+    worker = Worker(settings)
+    worker.start()
+    try:
+        wait_for(lambda: worker.diagnostics.voice.state == "unavailable")
+        assert any("voice" in problem for problem in worker.diagnostics.problems)
+        voice.faults()
+        wait_for(lambda: worker.diagnostics.voice.state == "available")
+        assert worker.diagnostics.problems == [p for p in worker.diagnostics.problems if "voice" not in p]
+        assert worker.diagnostics.voice.model == "fake voice"
+    finally:
+        worker.stop()
+
+
+def test_a_narration_proves_that_the_voice_works(settings, spoken, voice):
+    voice.faults(missing=True)
+    worker = Worker(settings)
+    worker.start()
+    try:
+        wait_for(lambda: worker.diagnostics.voice.state == "unavailable")
+        brief = ProductionBrief.model_validate(spoken)
+        worker.submit(brief)
+        assert wait_until_done(worker, brief.job_id, 60).status is JobStatus.SUCCEEDED
+        assert worker.diagnostics.voice.state == "available"
+    finally:
+        worker.stop()
 
 
 def test_after_a_restart_nothing_is_spoken_or_mixed_twice(settings, spoken, voice, blender):
@@ -160,7 +236,7 @@ def test_after_a_restart_nothing_is_spoken_or_mixed_twice(settings, spoken, voic
     wait_for(lambda: first.store.load(brief.job_id).progress.frames_done > 5)
     first.stop()
     kept = {p.name: p.read_bytes() for p in (folder / "audio").iterdir()}
-    assert {"speech.json", "timeline.json"} <= set(kept)
+    assert {"speech.json", "timeline.json", "mix.json", "mix.wav", "voice.wav"} <= set(kept)
     blender.faults()
     second = Worker(settings)
     second.start()
@@ -171,7 +247,9 @@ def test_after_a_restart_nothing_is_spoken_or_mixed_twice(settings, spoken, voic
     assert manifest.status is JobStatus.SUCCEEDED, manifest.error
     assert voice.calls == 1
     assert {name: (folder / "audio" / name).read_bytes() for name in kept} == kept
-    assert "already spoken" in (folder / "worker.log").read_text()
+    log = (folder / "worker.log").read_text()
+    assert "already spoken" in log
+    assert "already mixed" in log
 
 
 def test_damaged_speech_is_spoken_again(settings, spoken, voice, blender):
