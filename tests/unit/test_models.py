@@ -60,6 +60,7 @@ def test_rejects_what_is_not_in_the_contract(small, change):
 @pytest.mark.parametrize(
     "audio",
     [
+        {"effects": "yes"},
         {"voice": "/models/other.onnx"},
         {"voice": "af_heart"},
         {"music": "https://example.org/a.mp3"},

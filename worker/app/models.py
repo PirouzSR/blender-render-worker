@@ -164,7 +164,9 @@ class Audio(Strict):
     music: Literal["auto", "none", *MOODS] = Field(  # type: ignore[valid-type]
         default="auto", description="Composed for this film by the worker; auto picks the mood by the job_id"
     )
-    effects: bool = Field(default=True, description="Quiet pencil and paper sounds for what happens in the picture")
+    effects: bool = Field(
+        default=True, strict=True, description="Quiet pencil and paper sounds for what happens in the picture"
+    )
     pronunciations: list[Pronunciation] = Field(default_factory=list, max_length=20)
 
     @field_validator("pronunciations")
